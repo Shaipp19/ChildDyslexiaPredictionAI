@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ChildHandwritingAI</title>
+    <link rel="stylesheet" href="/ui/css/styles.css">
+  </head>
+  <body>
+    <main>
+      <header class="app-header">
+        <div>
+          <h1>ChildHandwritingAI</h1>
+          <p>Turn handwriting images into editable, reviewable text.</p>
+        </div>
+        <nav aria-label="Main navigation">
+          <a href="/ui/">Workbench</a>
+          <a href="/ui/history.html">OCR history</a>
+          <a href="/ui/evaluation.html">Evaluation</a>
+        </nav>
+      </header>
+      <p id="api-status" role="status">Checking API health…</p>
+      <form id="upload-form">
+        <label id="drop-zone" class="drop-zone" for="image-file">
+          <span class="drop-zone-title">Choose or drop a handwriting image</span>
+          <span>PNG, JPEG, BMP, TIFF, or WEBP · up to 10 MB</span>
+          <input id="image-file" name="file" type="file"
+                 accept=".png,.jpg,.jpeg,.bmp,.tif,.tiff,.webp" required>
+        </label>
+        <div class="button-row">
+          <button id="upload-button" type="submit">Upload and analyze</button>
+          <button id="retry-processing" type="button" class="button-secondary" hidden>
+            Retry image analysis
+          </button>
+        </div>
+      </form>
+      <p id="upload-status" role="status" aria-live="polite"></p>
+      <section id="image-overview" aria-labelledby="image-overview-heading" hidden>
+        <h2 id="image-overview-heading">Image review</h2>
+        <p id="image-id"></p>
+        <div class="page-visuals">
+          <article class="variant-card">
+            <h3>Original image</h3>
+            <img id="image-preview" alt="Preview of the original handwriting image">
+          </article>
+          <article class="variant-card">
+            <h3>Preprocessed preview</h3>
+            <img id="preprocessed-preview" alt="Contrast-enhanced handwriting image">
+          </article>
+        </div>
+      </section>
+      <section id="quality-report" class="quality-report" aria-labelledby="quality-heading" hidden>
+        <h2 id="quality-heading">Image quality report</h2>
+        <p id="quality-summary"></p>
+        <dl id="quality-metrics" class="quality-metrics"></dl>
+        <ul id="quality-issues"></ul>
+      </section>
+      <section id="comparison" aria-labelledby="comparison-heading" hidden>
+        <h2 id="comparison-heading">Preprocessing comparison</h2>
+        <div id="variant-grid" class="variant-grid"></div>
+      </section>
+      <section id="segmentation" aria-labelledby="segmentation-heading" hidden>
+        <h2 id="segmentation-heading">Handwriting line segmentation</h2>
+        <p id="segmentation-status" role="status" aria-live="polite"></p>
+        <div class="page-visuals">
+          <article class="variant-card">
+            <h3>Original page</h3>
+            <img id="original-page" alt="Original uploaded handwriting page">
+          </article>
+          <article class="variant-card">
+            <h3>Detected line boundaries</h3>
+            <img id="segmentation-overlay" alt="Detected line boundaries over the deskewed page">
+          </article>
+        </div>
+        <div class="ocr-actions">
+          <button id="extract-text-button" type="button" disabled>Extract text</button>
+          <button id="retry-extraction" type="button" class="button-secondary" hidden>
+            Retry extraction
+          </button>
+          <p id="ocr-status" role="status" aria-live="polite">OCR weights load on the first extraction.</p>
+          <p id="ocr-progress" class="processing-indicator" role="status" hidden>
+            <span class="spinner" aria-hidden="true"></span>
+            Running handwriting recognition on the CPU…
+          </p>
+        </div>
+        <section id="ocr-result" aria-labelledby="ocr-heading" hidden>
+          <h3 id="ocr-heading">Extracted text</h3>
+          <p id="ocr-model-details"></p>
+          <div class="ocr-visuals">
+            <article class="variant-card">
+              <h4>Raw model output</h4>
+              <pre id="raw-transcription"></pre>
+            </article>
+            <article class="variant-card">
+              <h4>Manually verified transcription</h4>
+              <label for="edited-transcription">Review and edit text; raw model output remains unchanged.</label>
+              <textarea id="edited-transcription" rows="10" spellcheck="false"></textarea>
+              <div class="button-row">
+                <button id="save-transcription" type="button">Save verified transcription</button>
+                <a id="download-txt" class="button-link" href="#" hidden>Download TXT</a>
+                <a id="download-json" class="button-link button-secondary" href="#" hidden>
+                  Download OCR JSON
+                </a>
+              </div>
+              <p id="save-status" role="status" aria-live="polite"></p>
+            </article>
+          </div>
+          <h4>Line-by-line OCR results</h4>
+          <ol id="ocr-line-results" class="ocr-line-results"></ol>
+          <section aria-labelledby="ground-truth-heading" class="ground-truth-section">
+            <h4 id="ground-truth-heading">Ground-truth annotation</h4>
+            <p>
+              Transcribe exactly as written; do not silently fix spelling or grammar.
+              Use <code>⟦?⟧</code> for one uncertain character and
+              <code>⟦illegible⟧</code> for one illegible word.
+            </p>
+            <form id="annotation-form">
+              <label for="writer-id">Stable writer ID (use the same ID for this writer)</label>
+              <input id="writer-id" name="writer_id" maxlength="128" required>
+              <label for="annotation-scope">Annotation level</label>
+              <select id="annotation-scope" name="scope">
+                <option value="page">Whole page</option>
+                <option value="line">One line</option>
+              </select>
+              <div id="annotation-line-controls" hidden>
+                <label for="annotation-line-number">Line to transcribe</label>
+                <select id="annotation-line-number" name="line_number"></select>
+                <img id="annotation-line-preview" alt="Selected handwriting line to transcribe">
+              </div>
+              <label for="ground-truth-transcription">Exact manual transcription</label>
+              <textarea id="ground-truth-transcription" rows="8"
+                        spellcheck="false" required></textarea>
+              <button id="save-annotation" type="submit">Save ground truth</button>
+              <p id="annotation-status" role="status" aria-live="polite"></p>
+            </form>
+          </section>
+        </section>
+        <h3>Individual line crops</h3>
+        <div id="line-crops" class="variant-grid"></div>
+        <form id="boundary-form">
+          <h3>Correct line boundaries</h3>
+          <p>Adjust coordinates on the deskewed page, then apply your corrections.</p>
+          <div id="boundary-editor"></div>
+          <div class="boundary-actions">
+            <button id="add-boundary" type="button">Add line boundary</button>
+            <button id="apply-boundaries" type="submit">Apply corrections</button>
+            <button id="redetect-lines" type="button">Detect lines again</button>
+          </div>
+        </form>
+      </section>
+    </main>
+    <script src="/ui/js/app.js" defer></script>
+  </body>
+</html>
+

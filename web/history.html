@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>OCR history · ChildHandwritingAI</title>
+    <link rel="stylesheet" href="/ui/css/styles.css">
+  </head>
+  <body>
+    <main>
+      <header class="app-header">
+        <div>
+          <h1>OCR history</h1>
+          <p>Previously extracted raw text and saved manual transcriptions.</p>
+        </div>
+        <nav aria-label="Main navigation">
+          <a href="/ui/">Workbench</a>
+          <a href="/ui/history.html" aria-current="page">OCR history</a>
+          <a href="/ui/evaluation.html">Evaluation</a>
+        </nav>
+      </header>
+      <p id="history-status" role="status" aria-live="polite">Loading saved OCR results…</p>
+      <button id="refresh-history" type="button" class="button-secondary">Refresh history</button>
+      <section id="history-list" class="history-list" aria-label="Saved OCR results"></section>
+    </main>
+    <script src="/ui/js/history.js" defer></script>
+  </body>
+</html>

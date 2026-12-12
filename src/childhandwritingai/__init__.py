@@ -1,0 +1,2 @@
+"""ChildHandwritingAI application package."""
+

@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Virtual environments and local settings
+.venv/
+venv/
+.env
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local data, model weights, and generated reports
+data/raw_images/*
+!data/raw_images/.gitkeep
+data/processed_images/*
+!data/processed_images/.gitkeep
+data/line_crops/*
+!data/line_crops/.gitkeep
+data/annotations/*
+!data/annotations/.gitkeep
+models/checkpoints/*
+!models/checkpoints/.gitkeep
+reports/experiments/*
+!reports/experiments/.gitkeep
+

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>OCR evaluation · ChildHandwritingAI</title>
+    <link rel="stylesheet" href="/ui/css/styles.css">
+  </head>
+  <body>
+    <main>
+      <header class="app-header">
+        <div>
+          <h1>Ground truth and OCR evaluation</h1>
+          <p>Review manually transcribed annotations and evaluate raw model output.</p>
+        </div>
+        <nav aria-label="Main navigation">
+          <a href="/ui/">Workbench</a>
+          <a href="/ui/history.html">OCR history</a>
+          <a href="/ui/evaluation.html" aria-current="page">Evaluation</a>
+        </nav>
+      </header>
+
+      <section class="evaluation-panel" aria-labelledby="split-heading">
+        <h2 id="split-heading">Writer-independent dataset splits</h2>
+        <p>
+          The same writer is assigned wholly to one split. At least three distinct
+          writer IDs are required. Default proportions: 80% train, 10% validation,
+          10% test; allocation is by writer count.
+        </p>
+        <button id="create-splits" type="button">Create / refresh splits</button>
+        <p id="split-status" role="status" aria-live="polite"></p>
+        <div id="split-summary" class="split-summary"></div>
+        <p class="test-data-warning">
+          The training manifest contains train writers only. Test-split writers
+          are reserved for evaluation and are never included in that manifest.
+        </p>
+      </section>
+
+      <section class="evaluation-panel" aria-labelledby="report-heading">
+        <h2 id="report-heading">Generate model evaluation report</h2>
+        <label for="evaluation-split">Evaluate split</label>
+        <select id="evaluation-split">
+          <option value="test">Test</option>
+          <option value="validation">Validation</option>
+          <option value="train">Train</option>
+          <option value="all">All annotated data</option>
+        </select>
+        <div class="button-row">
+          <button id="generate-report" type="button">Generate report</button>
+          <span id="report-progress" class="processing-indicator" hidden>
+            <span class="spinner" aria-hidden="true"></span>
+            Calculating evaluation metrics…
+          </span>
+        </div>
+        <p id="report-status" role="status" aria-live="polite"></p>
+        <div id="evaluation-results" hidden>
+          <p id="report-metadata"></p>
+          <div id="metric-cards" class="metric-cards"></div>
+          <div class="button-row report-downloads">
+            <a id="report-json" class="button-link" href="#" hidden>Download JSON report</a>
+            <a id="report-csv" class="button-link" href="#" hidden>Download CSV report</a>
+            <a id="confusion-csv" class="button-link button-secondary" href="#" hidden>
+              Download character confusions
+            </a>
+          </div>
+          <h3>Most frequent character confusions</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Reference</th>
+                  <th scope="col">Predicted</th>
+                  <th scope="col">Count</th>
+                </tr>
+              </thead>
+              <tbody id="confusion-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="evaluation-panel" aria-labelledby="metric-guide-heading">
+        <h2 id="metric-guide-heading">How metrics are calculated</h2>
+        <ul class="metric-guide">
+          <li><strong>CER</strong>: (character substitutions + deletions + insertions) ÷ known reference characters.</li>
+          <li><strong>WER</strong>: (word substitutions + deletions + insertions) ÷ known reference words.</li>
+          <li><strong>Exact-word accuracy</strong>: exactly matched known words ÷ known reference words.</li>
+          <li><strong>Character accuracy</strong>: (known reference characters − substitutions − deletions) ÷ known reference characters; insertions do not lower this metric.</li>
+        </ul>
+        <p>
+          Case and punctuation count. Unicode is normalized to NFC and whitespace
+          is collapsed. Any reference word containing <code>⟦?⟧</code> or
+          <code>⟦illegible⟧</code> is excluded from all four metrics. Use
+          <code>⟦?⟧</code> for an uncertain character and
+          <code>⟦illegible⟧</code> for one illegible word.
+        </p>
+      </section>
+    </main>
+    <script src="/ui/js/evaluation.js" defer></script>
+  </body>
+</html>
