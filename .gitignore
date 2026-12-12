@@ -26,6 +26,14 @@ data/line_crops/*
 !data/line_crops/.gitkeep
 data/annotations/*
 !data/annotations/.gitkeep
+data/documents/*
+!data/documents/.gitkeep
+data/reference_documents/*
+!data/reference_documents/.gitkeep
+data/reference_catalogues/*
+!data/reference_catalogues/.gitkeep
+data/assessments/*
+!data/assessments/.gitkeep
 models/checkpoints/*
 !models/checkpoints/.gitkeep
 reports/experiments/*

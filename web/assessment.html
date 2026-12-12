@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>KADYSNET assessment review · ChildHandwritingAI</title>
+    <link rel="stylesheet" href="/ui/css/styles.css">
+  </head>
+  <body>
+    <main>
+      <header class="app-header">
+        <div>
+          <h1>KADYSNET assessment review</h1>
+          <p>Task-page identification and OCR review for research use.</p>
+        </div>
+        <nav aria-label="Main navigation">
+          <a href="/ui/">Workbench</a>
+          <a href="/ui/history.html">OCR history</a>
+          <a href="/ui/references.html">Reference booklet</a>
+          <a href="/ui/dashboard.html">Dashboard</a>
+        </nav>
+      </header>
+
+      <p class="assessment-notice">
+        Research prototype only. This report is not a diagnosis or a clinically
+        validated assessment. OCR is raw, may include printed content, and
+        requires human review.
+      </p>
+
+      <form id="assessment-upload-form">
+        <label for="participant-id">Pseudonymous participant ID</label>
+        <input id="participant-id" name="participant_id" maxlength="64"
+               autocomplete="off" required
+               pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,63}">
+        <label for="record-type">Data class</label>
+        <select id="record-type" name="record_type" required>
+          <option value="real">Real research record</option>
+          <option value="demo">Synthetic demo record</option>
+        </select>
+        <label class="drop-zone" for="assessment-pdf">
+          <span class="drop-zone-title">Choose a completed assessment PDF</span>
+          <span>Only six task pages are considered; consent and researcher pages are excluded.</span>
+          <input id="assessment-pdf" name="file" type="file"
+                 accept=".pdf,application/pdf" required>
+        </label>
+        <button id="assessment-submit" type="submit">Process assessment PDF</button>
+      </form>
+
+      <p id="assessment-status" role="status" aria-live="polite"></p>
+      <section id="assessment-error" class="quality-report needs-attention"
+               role="alert" hidden>
+        <h2>Assessment could not be processed</h2>
+        <p id="assessment-error-message"></p>
+        <button id="assessment-retry" type="button" class="button-secondary">
+          Retry upload
+        </button>
+      </section>
+
+      <section id="assessment-report" class="document-result" hidden>
+        <h2>Assessment report</h2>
+        <div id="assessment-actions" class="button-row"></div>
+        <dl id="assessment-summary" class="quality-metrics"></dl>
+        <section class="quality-report needs-attention">
+          <h3>Risk estimate unavailable</h3>
+          <p id="risk-explanation"></p>
+          <p>No score is inferred from OCR error, task completion, or the TrOCR model.</p>
+        </section>
+        <section aria-labelledby="completeness-title">
+          <h3 id="completeness-title">Task-page coverage</h3>
+          <p id="assessment-completeness"></p>
+          <ul id="excluded-pages"></ul>
+        </section>
+        <section aria-labelledby="tasks-title">
+          <h3 id="tasks-title">Task review</h3>
+          <div id="assessment-tasks" class="assessment-task-list"></div>
+        </section>
+        <section aria-labelledby="limitations-title">
+          <h3 id="limitations-title">Limitations</h3>
+          <ul id="assessment-limitations"></ul>
+        </section>
+      </section>
+    </main>
+    <script src="/ui/js/assessment.js" defer></script>
+  </body>
+</html>

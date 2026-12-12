@@ -28,10 +28,16 @@ async def upload_image(file: UploadFile = File(...)) -> dict[str, str]:
     content = await file.read(MAX_UPLOAD_BYTES + 1)
     if len(content) > MAX_UPLOAD_BYTES:
         raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
             detail="Image exceeds the 10 MB upload limit.",
         )
 
+    filename = store_image_content(content)
+    return {"filename": filename, "message": "Image uploaded successfully."}
+
+
+def store_image_content(content: bytes) -> str:
+    """Validate image bytes and store them for the existing image workflow."""
     try:
         with Image.open(BytesIO(content)) as image:
             image_format = image.format
@@ -58,4 +64,4 @@ async def upload_image(file: UploadFile = File(...)) -> dict[str, str]:
         raise ApplicationError("The uploaded image could not be saved.") from error
 
     logger.info("Saved uploaded image as %s", destination)
-    return {"filename": filename, "message": "Image uploaded successfully."}
+    return filename

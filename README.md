@@ -62,6 +62,76 @@ JSON includes model, timing, line results, verification status, and timestamps.
 The history page lists saved results by image ID. The first recognition request
 downloads model files from Hugging Face into the configured local cache.
 
+## Unified documents and master reference booklets
+
+The workbench also supports typed free text and multi-page PDFs. PDF pages are
+rendered in order and digitally embedded text is extracted directly. Pages
+without embedded text use the configured OCR fallback; scanned general
+documents use the existing handwritten TrOCR model, while scanned master
+reference booklets use the separately configured printed-text model. Scanned
+PDF recognition can therefore require a first-time Hugging Face download.
+OCR output is uncorrected and has no calibrated confidence score.
+
+The document API preserves uploaded originals under `documents_dir`, stores
+page metadata and status as JSON, and returns image/page URLs without changing
+the existing `/images/*` API. Image uploads are validated and placed in the
+existing raw-image store; the workbench continues to use the current quality,
+preprocessing, segmentation, recognition, and transcription services. The
+document-level recognize and transcription endpoints delegate to those same
+existing OCR routes and stores.
+
+- `POST /documents/text` accepts `{"text":"..."}` and preserves typed text
+  exactly.
+- `POST /documents/upload` accepts one supported image or PDF file. The
+  configured default limit is 50 MB per document, PDFs are limited to 100
+  pages, and the existing 10 MB image limit remains in effect.
+- `GET /documents` and `GET /documents/{document_id}` list and retrieve
+  processing records.
+- `GET /documents/{document_id}/original` serves the preserved source file;
+  `GET /documents/{document_id}/pages/{page_number}/image` serves a rendered
+  PDF page.
+- `POST /documents/{document_id}/recognize` runs the existing OCR pipeline
+  for an image after its line crops have been created.
+- `PUT /documents/{document_id}/transcription` stores a manual transcription
+  separately from raw OCR.
+
+PDF classification is conservative: only a unique exact text match (after
+Unicode compatibility and whitespace normalization) to a prompt in an active
+verified catalogue can set an assessment prompt/task. It performs no fuzzy
+matching and does not infer answer coordinates. PDFs without an active
+catalogue remain general PDFs; mixed embedded-text/scanned files are identified
+as mixed-content PDFs. Each page reports extraction source, processing status,
+reference match, image URL, and extracted text.
+
+Upload a blank master assessment booklet at
+<http://127.0.0.1:8000/ui/references.html>. PDF text blocks become draft
+candidates, not trusted prompts. A researcher can inspect rendered source
+pages and edit task type, expected text, page number, and sequence. Answer
+regions remain unset unless a reviewer explicitly supplies calibrated
+metadata. A reviewer ID and explicit verification decision are required
+before activation. Catalogues are versioned JSON files under
+`reference_catalogues_dir`; originals and rendered pages are kept under
+`reference_documents_dir`.
+
+Reference API:
+
+- `POST /references/upload` accepts a `reference_key` and master PDF; returns
+  an unverified, versioned draft.
+- `GET /references` lists catalogue versions; `GET /references/{reference_id}`
+  retrieves a draft or verified version.
+- `PUT /references/{reference_id}/catalogue` saves reviewer-edited prompt
+  entries and resets the verification state.
+- `POST /references/{reference_id}/verify` records reviewer ID, timestamp,
+  and approval/rejection.
+- `POST /references/{reference_id}/activate` activates only a verified
+  catalogue; `GET /references/active` returns the current one.
+- `GET /references/{reference_id}/pages/{page_number}/image` serves source
+  pages for review.
+
+The prototype has no authentication or role-based authorization yet; the
+reviewer ID is an audit field, not an authenticated identity. Candidate
+extraction and task-type suggestions must be checked by a human before use.
+
 Preprocessing is available through `POST /images/{filename}/preprocess`;
 `GET /images/{filename}/variants` returns the comparison image URLs, and the
 individual image URLs can be fetched directly. The preprocessing module also
@@ -90,6 +160,11 @@ the first OCR request and are reused for later requests. Model files are cached
 under `models/checkpoints/huggingface` by default; set
 `CHAI_MODEL_CACHE_DIR` to change this path. The default generation limit is 128
 new tokens and can be changed with `CHAI_OCR_MAX_NEW_TOKENS` (1–512).
+On Windows, SafeTensors weights are read through NumPy and copied into the
+existing CPU model to avoid a native memory-mapped tensor crash in some
+PyTorch/SafeTensors combinations. This loader uses additional transient RAM
+while each tensor is copied; single-file and indexed/sharded checkpoints are
+supported.
 
 The OCR output is returned exactly as decoded by the model: the application
 does not correct spelling or grammar, and it does not fabricate confidence
@@ -180,6 +255,73 @@ Evaluation API:
   `GET /evaluation/reports/{report_id}/confusions.csv` download the generated
   reports.
 
+## KADYSNET assessment intake (Phase 1)
+
+Open <http://127.0.0.1:8000/ui/assessment.html> to upload a completed
+assessment PDF with a pseudonymous participant ID and an explicit real/demo
+data class. The service preserves the original PDF under a generated
+assessment ID in `data/assessments/real/` or `data/assessments/demo/`.
+Participant IDs are not used in file names.
+
+The current booklet mapping recognizes task headings for Parts 1–6. Consent,
+administration-guide, and researcher data pages are excluded from task reports.
+If a verified reference catalogue is active, it is matched by task part and
+normalized task title; copying prompts are extracted from that catalogue's
+reviewed page text. Unknown or unmatched pages are not force-matched.
+
+- `POST /assessments/upload` accepts multipart fields `participant_id`,
+  `record_type` (`real` or `demo`), and a PDF `file`.
+- `GET /assessments/{assessment_id}` returns the report.
+- `GET /assessments/{assessment_id}/report.json` downloads report JSON.
+- `GET /assessments/{assessment_id}/original` serves the preserved source PDF.
+- `GET /assessments/{assessment_id}/pages/{page_number}/image` serves an
+  identified task page, and the `/lines/{line_number}` route serves its saved
+  OCR line crop.
+
+Scanned task pages are segmented and sent through the existing TrOCR
+recognizer. Task pages containing embedded images alongside printed text are
+also sent to OCR; digitally generated, text-only pages are not. Until answer
+regions are calibrated, OCR is full-page and may contain printed prompts or
+instructions. OCR output remains raw, unverified, and separate from any
+reference prompt. The page image and line crops are available for inspection.
+For image-only scans, task-page identification depends on TrOCR reading the
+printed Part heading; visual template alignment is not implemented. Failed or
+ambiguous headings remain unassigned rather than being inferred.
+Digital PDF fixtures validate embedded-text extraction and task identification
+only; they are not handwriting OCR or handwriting-feature evidence.
+
+No compatible trained KADYSNET risk classifier was found. TrOCR is a
+handwriting recognizer, not a risk model. The report therefore returns no risk
+percentage or category: the research notes specify threshold bands but do not
+define criterion scales, weights, aggregation, missing-task handling, or
+rounding. The configurable threshold helper only classifies an externally
+supplied rubric score; it does not calculate one. This research prototype is
+not clinically validated and cannot produce a diagnosis.
+
+Real and demo assessment records use separate storage directories. Demo
+uploads must have IDs containing `DEMO`; demo records are not included in the
+existing ground-truth, train/validation/test, or OCR evaluation stores.
+This local prototype does not authenticate users or enforce role-based access;
+do not expose assessment records over an untrusted network.
+
+## KADYSNET dashboard demo
+
+Open <http://127.0.0.1:8000/ui/dashboard.html> for the dashboard. It shows the
+fixed synthetic IDs `KDY-DEMO-001` through `KDY-DEMO-050`, real persisted
+assessment counts, uploaded demo reports, and separate category summaries.
+The seeded demo values cycle through illustrative scores 82, 63, and 38 and
+use the configured threshold mapping only to label those placeholders.
+Every row is marked SIMULATED / DEMO; these values are not OCR results, trained
+model predictions, participant outcomes, or clinical estimates. The seeded
+rows are generated in memory and never enter assessment storage or evaluation
+datasets. Their detail panel explicitly shows that no image, PDF, or OCR
+evidence is attached.
+
+- `GET /assessments/dashboard` returns the 50 seeded records and separate
+  real/demo counts and distributions.
+- `GET /assessments/dashboard/demo/{participant_id}` returns one placeholder
+  record without fabricating handwriting or OCR evidence.
+
 ## Run tests
 
 ```powershell
@@ -194,22 +336,28 @@ ChildHandwritingAI/
 │   ├── annotations/          # OCR history, ground truth, writer split manifest
 │   ├── line_crops/           # Segmented line images
 │   ├── processed_images/     # Preprocessed images
-│   └── raw_images/           # Original input images
+│   ├── raw_images/           # Original input images
+│   ├── documents/            # Original PDFs/images and document metadata
+│   ├── assessments/          # Separated real/demo assessment PDFs and reports
+│   ├── reference_documents/  # Master PDFs and rendered source pages
+│   └── reference_catalogues/ # Versioned, verified prompt catalogues
 ├── models/
 │   └── checkpoints/          # Hugging Face model cache and local checkpoints
 ├── reports/
 │   └── experiments/          # Evaluation reports (training not implemented)
 ├── src/childhandwritingai/
-│   ├── api/                  # Health, upload, annotation, evaluation, and OCR routes
+│   ├── api/                  # Documents, references, images, annotations, evaluation, and OCR routes
 │   ├── core/                 # Settings, errors, and logging
 │   ├── models/               # Lazy model manager and replaceable TrOCR engine
 │   └── services/
 │       ├── imaging/          # Ingestion, quality, preprocessing, segmentation
+│       ├── documents/        # PDF extraction, classification, OCR fallback, JSON stores
+│       ├── assessment/       # Assessment processing, real/demo storage, dashboard summaries
 │       └── ocr/              # Recognition, annotations, metrics, splits, and reports
 ├── tests/
 │   ├── fixtures/             # Real Fox and Grapes handwriting image
 │   └── ...                   # Pytest suite
-└── web/                      # OCR workbench, history, and evaluation pages
+└── web/                      # OCR workbench, history, evaluation, references, assessment and dashboard pages
 ```
 
 All configured data, checkpoint, report, cache, and web paths are resolved

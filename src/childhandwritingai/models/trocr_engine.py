@@ -1,6 +1,8 @@
 """CPU inference adapter for Microsoft's pretrained handwritten TrOCR model."""
 
 import logging
+import json
+import os
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -8,9 +10,15 @@ from time import perf_counter
 
 import httpx
 import torch
+from huggingface_hub import snapshot_download, try_to_load_from_cache
 from huggingface_hub.errors import HfHubHTTPError, LocalEntryNotFoundError
 from PIL import Image
-from transformers import TrOCRProcessor, VisionEncoderDecoderModel
+from safetensors import SafetensorError, safe_open
+from transformers import (
+    TrOCRProcessor,
+    VisionEncoderDecoderConfig,
+    VisionEncoderDecoderModel,
+)
 
 from childhandwritingai.core.config import settings
 from childhandwritingai.core.exceptions import ModelLoadError, OCRInferenceError
@@ -46,10 +54,13 @@ class TrOCREngine:
                 self.model_name,
                 cache_dir=str(self.cache_dir),
             )
-            self.model = VisionEncoderDecoderModel.from_pretrained(
-                self.model_name,
-                cache_dir=str(self.cache_dir),
-            )
+            if os.name == "nt":
+                self.model = _load_windows_model(self.model_name, self.cache_dir)
+            else:
+                self.model = VisionEncoderDecoderModel.from_pretrained(
+                    self.model_name,
+                    cache_dir=str(self.cache_dir),
+                )
             self.model.to(self.device)
             self.model.eval()
         except ImportError as error:
@@ -58,12 +69,22 @@ class TrOCREngine:
                 "TrOCR dependencies are incomplete. Install the project requirements, "
                 "including sentencepiece, and retry."
             ) from error
+        except (MemoryError, RuntimeError) as error:
+            logger.exception("Could not initialize TrOCR model %s.", self.model_name)
+            if _is_memory_allocation_error(error):
+                raise ModelLoadError(
+                    "Insufficient available system memory to load "
+                    f"{self.model_name}. Close other applications or retry on a "
+                    "machine with more available RAM."
+                ) from error
+            raise ModelLoadError(
+                f"Could not initialize {self.model_name}: {error}"
+            ) from error
         except (
             HfHubHTTPError,
             LocalEntryNotFoundError,
             httpx.HTTPError,
             OSError,
-            RuntimeError,
             ValueError,
         ) as error:
             logger.exception("Could not load TrOCR model %s.", self.model_name)
@@ -112,3 +133,174 @@ class TrOCREngine:
             model_name=self.model_name,
             processing_time_seconds=perf_counter() - started,
         )
+
+
+def _is_memory_allocation_error(error: BaseException) -> bool:
+    """Recognize common PyTorch and Python memory-allocation failures."""
+    message = str(error).casefold()
+    return any(
+        phrase in message
+        for phrase in (
+            "not enough memory",
+            "out of memory",
+            "cannot allocate memory",
+            "can't allocate memory",
+        )
+    )
+
+
+_OPTIONAL_TROCR_KEYS = {
+    "encoder.pooler.dense.bias",
+    "encoder.pooler.dense.weight",
+    "decoder.output_projection.weight",
+}
+
+
+def _load_windows_model(model_name: str, cache_dir: Path) -> VisionEncoderDecoderModel:
+    """Load Windows SafeTensors via NumPy to avoid mapped-storage access violations."""
+    snapshot_dir = _find_model_snapshot(model_name, cache_dir)
+    weight_files = _safetensors_files(snapshot_dir)
+    if not weight_files:
+        return VisionEncoderDecoderModel.from_pretrained(
+            model_name,
+            cache_dir=str(cache_dir),
+        )
+
+    config = VisionEncoderDecoderConfig.from_pretrained(
+        model_name,
+        cache_dir=str(cache_dir),
+    )
+    model = VisionEncoderDecoderModel(config)
+    missing, unexpected = _load_safetensors_into_model(model, weight_files)
+    unrecognized_missing = missing - _OPTIONAL_TROCR_KEYS
+    if unrecognized_missing or unexpected:
+        raise ModelLoadError(
+            "The Windows TrOCR checkpoint does not match its model configuration. "
+            f"Missing keys: {sorted(unrecognized_missing)}; "
+            f"unexpected keys: {sorted(unexpected)}."
+        )
+    if not _has_tied_output_projection(model):
+        raise ModelLoadError(
+            "The TrOCR checkpoint did not initialize its tied decoder output weights."
+        )
+    return model
+
+
+def _find_model_snapshot(model_name: str, cache_dir: Path) -> Path:
+    """Use cached model files before downloading only required weight files."""
+    local_model_path = Path(model_name)
+    if local_model_path.is_dir():
+        return local_model_path
+
+    cached_filenames = (
+        "model.safetensors.index.json",
+        "model.safetensors",
+        "pytorch_model.bin.index.json",
+        "pytorch_model.bin",
+    )
+    for filename in cached_filenames:
+        cached_path = try_to_load_from_cache(
+            repo_id=model_name,
+            filename=filename,
+            cache_dir=str(cache_dir),
+        )
+        if isinstance(cached_path, str) and Path(cached_path).is_file():
+            return Path(cached_path).parent
+
+    snapshot = snapshot_download(
+        repo_id=model_name,
+        cache_dir=str(cache_dir),
+        allow_patterns=[
+            "model.safetensors",
+            "model.safetensors.index.json",
+            "model-*.safetensors",
+        ],
+    )
+    return Path(snapshot)
+
+
+def _safetensors_files(snapshot_dir: Path) -> tuple[Path, ...]:
+    """Find single-file or indexed SafeTensors weights in a model snapshot."""
+    index_path = snapshot_dir / "model.safetensors.index.json"
+    if index_path.is_file():
+        try:
+            index = json.loads(index_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as error:
+            raise ModelLoadError(
+                f"Could not read SafeTensors index {index_path}."
+            ) from error
+        weight_map = index.get("weight_map") if isinstance(index, dict) else None
+        if not isinstance(weight_map, dict) or not weight_map:
+            raise ModelLoadError(
+                f"SafeTensors index {index_path} has no weight map."
+            )
+        filenames = set(weight_map.values())
+        if any(
+            not isinstance(filename, str)
+            or Path(filename).name != filename
+            or not filename.endswith(".safetensors")
+            for filename in filenames
+        ):
+            raise ModelLoadError("The SafeTensors index contains an invalid filename.")
+        files = tuple(snapshot_dir / filename for filename in sorted(filenames))
+        missing_files = [str(path) for path in files if not path.is_file()]
+        if missing_files:
+            raise ModelLoadError(
+                f"SafeTensors checkpoint shard(s) are missing: {missing_files}."
+            )
+        return files
+
+    single_file = snapshot_dir / "model.safetensors"
+    return (single_file,) if single_file.is_file() else ()
+
+
+def _load_safetensors_into_model(
+    model: torch.nn.Module, weight_files: tuple[Path, ...]
+) -> tuple[set[str], set[str]]:
+    """Copy NumPy-decoded checkpoint tensors into model parameters on the CPU."""
+    model_state = model.state_dict()
+    loaded_keys: set[str] = set()
+    unexpected_keys: set[str] = set()
+    for path in weight_files:
+        try:
+            with safe_open(str(path), framework="np", device="cpu") as checkpoint:
+                for key in checkpoint.keys():
+                    if key in loaded_keys:
+                        raise ModelLoadError(
+                            f"Checkpoint tensor {key} appears in multiple shards."
+                        )
+                    target = model_state.get(key)
+                    if target is None:
+                        unexpected_keys.add(key)
+                        continue
+                    source = checkpoint.get_tensor(key)
+                    if tuple(source.shape) != tuple(target.shape):
+                        raise ModelLoadError(
+                            f"Checkpoint tensor {key} has shape {source.shape}; "
+                            f"expected {tuple(target.shape)}."
+                        )
+                    tensor = torch.from_numpy(source.copy())
+                    with torch.no_grad():
+                        target.copy_(tensor)
+                    loaded_keys.add(key)
+        except (OSError, SafetensorError, RuntimeError, TypeError, ValueError) as error:
+            raise ModelLoadError(
+                f"Could not safely read Windows TrOCR checkpoint {path}."
+            ) from error
+
+    missing_keys = set(model_state) - loaded_keys
+    return missing_keys, unexpected_keys
+
+
+def _has_tied_output_projection(model: VisionEncoderDecoderModel) -> bool:
+    """Ensure the omitted SafeTensors output projection aliases decoder embeddings."""
+    decoder = model.decoder
+    output_projection = getattr(decoder, "output_projection", None)
+    decoder_model = getattr(decoder, "model", None)
+    decoder_body = getattr(decoder_model, "decoder", None)
+    embeddings = getattr(decoder_body, "embed_tokens", None)
+    return (
+        output_projection is not None
+        and embeddings is not None
+        and output_projection.weight is embeddings.weight
+    )

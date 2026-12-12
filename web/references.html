@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Reference booklet | ChildHandwritingAI</title>
+    <link rel="stylesheet" href="/ui/css/styles.css">
+  </head>
+  <body>
+    <main>
+      <header class="app-header">
+        <div>
+          <h1>Master reference booklet</h1>
+          <p>Extract prompt candidates, review them, and activate only verified versions.</p>
+        </div>
+        <nav aria-label="Main navigation">
+          <a href="/ui/">Workbench</a>
+          <a href="/ui/history.html">OCR history</a>
+          <a href="/ui/evaluation.html">Evaluation</a>
+          <a href="/ui/references.html">Reference booklet</a>
+        </nav>
+      </header>
+      <p id="reference-api-status" role="status">Checking API health…</p>
+      <form id="reference-upload-form">
+        <label for="reference-key">Reference key</label>
+        <input id="reference-key" name="reference_key" maxlength="80"
+               pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,79}" required
+               value="kadysnet-booklet">
+        <label class="drop-zone" for="reference-file">
+          <span class="drop-zone-title">Upload the blank master booklet PDF</span>
+          <span>Embedded PDF text is extracted directly. Scanned pages use the configured printed-text OCR model.</span>
+          <input id="reference-file" name="file" type="file"
+                 accept=".pdf,application/pdf" required>
+        </label>
+        <button id="reference-upload-button" type="submit">Extract draft catalogue</button>
+      </form>
+      <p id="reference-status" role="status" aria-live="polite"></p>
+      <section id="catalogue-review" class="document-result" hidden>
+        <h2>Review extracted prompt candidates</h2>
+        <p id="catalogue-details"></p>
+        <div id="catalogue-pages" class="document-pages"></div>
+        <form id="catalogue-edit-form">
+          <div id="prompt-editor" class="prompt-editor"></div>
+          <div class="reviewer-controls">
+            <label for="reviewer-id">Reviewer ID</label>
+            <input id="reviewer-id" maxlength="128" required>
+            <button id="save-catalogue" type="submit">Save reviewed prompt edits</button>
+            <button id="verify-catalogue" type="button">Verify catalogue</button>
+            <button id="activate-catalogue" type="button" class="button-secondary">
+              Activate verified version
+            </button>
+          </div>
+        </form>
+      </section>
+    </main>
+    <script src="/ui/js/references.js" defer></script>
+  </body>
+</html>

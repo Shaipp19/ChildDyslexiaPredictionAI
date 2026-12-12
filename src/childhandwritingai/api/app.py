@@ -10,12 +10,15 @@ from fastapi.staticfiles import StaticFiles
 
 from childhandwritingai.api.routes import (
     annotations,
+    assessments,
+    documents,
     evaluation,
     health,
     images,
     ocr,
     preprocessing,
     quality,
+    references,
     segmentation,
 )
 from childhandwritingai.core.config import settings
@@ -37,6 +40,9 @@ def create_app() -> FastAPI:
 
     application = FastAPI(title=settings.app_name, lifespan=lifespan)
     application.include_router(health.router)
+    application.include_router(assessments.router)
+    application.include_router(documents.router)
+    application.include_router(references.router)
     application.include_router(images.router)
     application.include_router(annotations.router)
     application.include_router(evaluation.router)

@@ -17,9 +17,45 @@
           <a href="/ui/">Workbench</a>
           <a href="/ui/history.html">OCR history</a>
           <a href="/ui/evaluation.html">Evaluation</a>
+          <a href="/ui/references.html">Reference booklet</a>
+          <a href="/ui/assessment.html">KADYSNET assessment</a>
+          <a href="/ui/dashboard.html">KADYSNET dashboard</a>
         </nav>
       </header>
       <p id="api-status" role="status">Checking API health…</p>
+      <label class="input-mode-label" for="input-mode">Input type</label>
+      <select id="input-mode">
+        <option value="image">Handwritten image</option>
+        <option value="text">Typed free text</option>
+        <option value="pdf">PDF document</option>
+      </select>
+      <form id="free-text-form" hidden>
+        <label for="free-text">Enter text exactly as provided</label>
+        <textarea id="free-text" rows="8" maxlength="100000" spellcheck="false"
+                  placeholder="Type or paste text without spelling correction"></textarea>
+        <button id="submit-free-text" type="submit">Submit text</button>
+      </form>
+      <form id="pdf-upload-form" hidden>
+        <label class="drop-zone" for="pdf-file">
+          <span class="drop-zone-title">Choose a PDF document</span>
+          <span>Multi-page and mixed digital/scanned PDFs · up to 50 MB</span>
+          <input id="pdf-file" name="file" type="file" accept=".pdf,application/pdf" required>
+        </label>
+        <button id="upload-pdf-button" type="submit">Upload and process PDF</button>
+      </form>
+      <p id="document-status" role="status" aria-live="polite"></p>
+      <section id="unified-document-result" class="document-result" hidden>
+        <h2>Document processing result</h2>
+        <dl id="document-metadata" class="quality-metrics"></dl>
+        <div id="document-pages" class="document-pages"></div>
+        <article class="variant-card">
+          <h3>Extracted text</h3>
+          <pre id="document-extracted-text"></pre>
+        </article>
+        <button id="retry-document" type="button" class="button-secondary" hidden>
+          Retry processing
+        </button>
+      </section>
       <form id="upload-form">
         <label id="drop-zone" class="drop-zone" for="image-file">
           <span class="drop-zone-title">Choose or drop a handwriting image</span>
@@ -28,7 +64,7 @@
                  accept=".png,.jpg,.jpeg,.bmp,.tif,.tiff,.webp" required>
         </label>
         <div class="button-row">
-          <button id="upload-button" type="submit">Upload and analyze</button>
+          <button id="upload-button" type="submit">Upload and analyze image</button>
           <button id="retry-processing" type="button" class="button-secondary" hidden>
             Retry image analysis
           </button>

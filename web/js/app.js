@@ -4,6 +4,17 @@ const uploadStatus = document.querySelector("#upload-status");
 const uploadButton = document.querySelector("#upload-button");
 const fileInput = document.querySelector("#image-file");
 const dropZone = document.querySelector("#drop-zone");
+const inputMode = document.querySelector("#input-mode");
+const freeTextForm = document.querySelector("#free-text-form");
+const freeTextInput = document.querySelector("#free-text");
+const pdfUploadForm = document.querySelector("#pdf-upload-form");
+const pdfFileInput = document.querySelector("#pdf-file");
+const documentStatus = document.querySelector("#document-status");
+const documentResultSection = document.querySelector("#unified-document-result");
+const documentMetadata = document.querySelector("#document-metadata");
+const documentPages = document.querySelector("#document-pages");
+const documentExtractedText = document.querySelector("#document-extracted-text");
+const retryDocumentButton = document.querySelector("#retry-document");
 const retryProcessingButton = document.querySelector("#retry-processing");
 const imageOverview = document.querySelector("#image-overview");
 const imagePreview = document.querySelector("#image-preview");
@@ -47,6 +58,7 @@ const boundaryEditor = document.querySelector("#boundary-editor");
 const addBoundaryButton = document.querySelector("#add-boundary");
 const redetectButton = document.querySelector("#redetect-lines");
 let activeImageFilename = null;
+let activeDocument = null;
 let previewObjectUrl = null;
 let savedAnnotations = [];
 const annotationDrafts = new Map();
@@ -299,6 +311,75 @@ function renderOCRResult(result) {
   ocrResult.hidden = false;
 }
 
+function renderDocument(record) {
+  activeDocument = record;
+  retryDocumentButton.hidden = true;
+  documentMetadata.replaceChildren();
+  for (const [label, value] of [
+    ["Document ID", record.document_id],
+    ["Input type", String(record.input_type).replaceAll("_", " ")],
+    ["Page count", record.page_count],
+    ["Processing status", record.processing_status],
+    ["Reference match", record.reference_match_status],
+  ]) {
+    const wrapper = document.createElement("div");
+    const term = document.createElement("dt");
+    term.textContent = label;
+    const description = document.createElement("dd");
+    description.textContent = String(value ?? "not applicable");
+    wrapper.append(term, description);
+    documentMetadata.append(wrapper);
+  }
+
+  const pages = Array.isArray(record.pages) ? record.pages : [];
+  documentPages.replaceChildren(
+    ...pages.map((page) => {
+      const card = document.createElement("article");
+      card.className = "variant-card document-page";
+      const heading = document.createElement("h3");
+      heading.textContent = `Page ${page.page_number}`;
+      card.append(heading);
+      if (page.image_url) {
+        const image = document.createElement("img");
+        image.src = page.image_url;
+        image.alt = `Original document page ${page.page_number}`;
+        image.loading = "lazy";
+        card.append(image);
+      }
+      const task = document.createElement("p");
+      task.textContent =
+        `Task: ${page.task_type || "not detected"} · ` +
+        `Prompt: ${page.prompt_id || "not matched"} · ` +
+        `Match: ${page.reference_match_status || "not applicable"}`;
+      const text = document.createElement("pre");
+      text.textContent = page.extracted_text || "Text extraction is pending.";
+      card.append(task, text);
+      if (page.reference_text) {
+        const reference = document.createElement("p");
+        reference.textContent = `Reference text: ${page.reference_text}`;
+        card.append(reference);
+      }
+      return card;
+    }),
+  );
+  documentExtractedText.textContent = pages
+    .map((page) => page.extracted_text || "")
+    .filter(Boolean)
+    .join("\n\n");
+  documentResultSection.hidden = false;
+  documentStatus.textContent =
+    `${record.original_filename || "Free text"} · ` +
+    `${record.page_count} page(s) · ${record.processing_status}.`;
+}
+
+function setInputMode(mode) {
+  freeTextForm.hidden = mode !== "text";
+  pdfUploadForm.hidden = mode !== "pdf";
+  uploadForm.hidden = mode !== "image";
+  documentStatus.textContent = "";
+  retryDocumentButton.hidden = true;
+}
+
 function annotationDraftKey(scope, lineNumber, writerId) {
   return `${writerId}|${scope}|${scope === "line" ? lineNumber : "page"}`;
 }
@@ -363,6 +444,7 @@ async function processUploadedImage(filename) {
   uploadStatus.textContent =
     "Image analysis is ready. Review the crops, then select Extract text.";
   retryProcessingButton.hidden = true;
+  retryDocumentButton.hidden = true;
 }
 
 async function extractText() {
@@ -376,9 +458,14 @@ async function extractText() {
     "Loading the model if needed and recognizing each line. First use may take several minutes.";
   try {
     const result = await requestJson(
-      `/images/${encodeURIComponent(activeImageFilename)}/recognize`,
+      activeDocument
+        ? `/documents/${encodeURIComponent(activeDocument.document_id)}/recognize`
+        : `/images/${encodeURIComponent(activeImageFilename)}/recognize`,
       { method: "POST" },
     );
+    if (activeDocument) {
+      renderDocument(result);
+    }
     renderOCRResult(result);
     try {
       await loadSavedAnnotations();
@@ -409,6 +496,68 @@ fileInput.addEventListener("change", () => {
   imageIdLabel.textContent = `Selected file: ${file.name}`;
   imageOverview.hidden = false;
   activeImageFilename = null;
+  activeDocument = null;
+});
+
+inputMode.addEventListener("change", () => setInputMode(inputMode.value));
+setInputMode(inputMode.value);
+
+freeTextForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submitButton = freeTextForm.querySelector("button[type=submit]");
+  submitButton.disabled = true;
+  documentStatus.textContent = "Saving free text…";
+  retryDocumentButton.hidden = true;
+  try {
+    const record = await requestJson("/documents/text", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: freeTextInput.value }),
+    });
+    renderDocument(record);
+  } catch (error) {
+    documentStatus.textContent = `Text submission failed: ${error.message}`;
+    retryDocumentButton.hidden = false;
+  } finally {
+    submitButton.disabled = false;
+  }
+});
+
+pdfUploadForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const file = pdfFileInput.files[0];
+  if (!file) {
+    documentStatus.textContent = "Choose a PDF before uploading.";
+    return;
+  }
+  const submitButton = pdfUploadForm.querySelector("button[type=submit]");
+  submitButton.disabled = true;
+  documentStatus.textContent = "Uploading and processing PDF pages…";
+  retryDocumentButton.hidden = true;
+  try {
+    const formData = new FormData();
+    formData.append("file", file);
+    const record = await requestJson("/documents/upload", {
+      method: "POST",
+      body: formData,
+    });
+    renderDocument(record);
+  } catch (error) {
+    documentStatus.textContent = `PDF processing failed: ${error.message}`;
+    retryDocumentButton.hidden = false;
+  } finally {
+    submitButton.disabled = false;
+  }
+});
+
+retryDocumentButton.addEventListener("click", () => {
+  if (inputMode.value === "text") {
+    freeTextForm.requestSubmit();
+  } else if (inputMode.value === "pdf") {
+    pdfUploadForm.requestSubmit();
+  } else if (activeImageFilename) {
+    retryProcessingButton.click();
+  }
 });
 
 for (const eventName of ["dragenter", "dragover"]) {
@@ -509,13 +658,18 @@ saveTranscriptionButton.addEventListener("click", async () => {
   saveStatus.textContent = "Saving verified transcription…";
   try {
     const result = await requestJson(
-      `/images/${encodeURIComponent(activeImageFilename)}/transcription`,
+      activeDocument
+        ? `/documents/${encodeURIComponent(activeDocument.document_id)}/transcription`
+        : `/images/${encodeURIComponent(activeImageFilename)}/transcription`,
       {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ edited_transcription: editedTranscription.value }),
       },
     );
+    if (activeDocument) {
+      renderDocument(result);
+    }
     saveStatus.textContent =
       `Verified transcription saved at ${new Date(result.verified_at).toLocaleString()}.`;
   } catch (error) {
@@ -619,21 +773,25 @@ uploadForm.addEventListener("submit", async (event) => {
   uploadStatus.textContent = "Uploading image…";
 
   try {
-    const uploaded = await requestJson("/images/upload", {
+    const formData = new FormData();
+    formData.append("file", fileInput.files[0]);
+    const uploaded = await requestJson("/documents/upload", {
       method: "POST",
-      body: new FormData(uploadForm),
+      body: formData,
     });
-    activeImageFilename = uploaded.filename;
-    imageIdLabel.textContent = `Image ID: ${uploaded.filename}`;
-    imagePreview.src = `/images/${encodeURIComponent(uploaded.filename)}/original`;
+    renderDocument(uploaded);
+    activeImageFilename = uploaded.image_filename;
+    imageIdLabel.textContent = `Uploaded image: ${uploaded.original_filename}`;
+    imagePreview.src = uploaded.pages[0].image_url;
     imageOverview.hidden = false;
-    uploadStatus.textContent = uploaded.message;
-    await processUploadedImage(uploaded.filename);
+    uploadStatus.textContent = `Image uploaded as ${uploaded.image_filename}.`;
+    await processUploadedImage(uploaded.image_filename);
     uploadForm.reset();
     segmentationSection.scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (error) {
     uploadStatus.textContent = `Image processing failed: ${error.message}`;
     retryProcessingButton.hidden = !activeImageFilename;
+    retryDocumentButton.hidden = !activeImageFilename;
     console.error("Image upload or processing failed:", error);
   } finally {
     uploadButton.disabled = false;

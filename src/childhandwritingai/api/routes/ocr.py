@@ -4,7 +4,7 @@ import json
 import logging
 import re
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException, Query, status
 from fastapi.responses import JSONResponse, Response
@@ -31,7 +31,7 @@ class EditedTranscriptionUpdate(BaseModel):
 def recognize_line(
     filename: str,
     line_number: int,
-    max_new_tokens: int | None = Query(default=None, ge=1, le=512),
+    max_new_tokens: Annotated[int | None, Query(ge=1, le=512)] = None,
 ) -> dict[str, object]:
     """Recognize one saved line crop and return unmodified model output."""
     crop_path = _line_crop_path(filename, line_number)
@@ -48,7 +48,7 @@ def recognize_line(
 @router.post("/{filename}/recognize")
 def recognize_page(
     filename: str,
-    max_new_tokens: int | None = Query(default=None, ge=1, le=512),
+    max_new_tokens: Annotated[int | None, Query(ge=1, le=512)] = None,
 ) -> dict[str, object]:
     """Recognize every saved line crop in reading order."""
     line_files = _segmented_line_files(filename)
