@@ -50,6 +50,9 @@ class OCRTranscriptionStore:
                         "line_number": line.line_number,
                         "raw_transcription": line.raw_transcription,
                         "processing_time_seconds": line.processing_time_seconds,
+                        "alternatives": list(line.alternatives),
+                        "character_confidence": list(line.character_confidence),
+                        "confidence_available": line.confidence_available,
                     }
                     for line in result.lines
                 ],

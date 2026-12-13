@@ -1,0 +1,12 @@
+{
+  "weights": {
+    "accuracy": 40,
+    "spacing": 20,
+    "alignment": 15,
+    "readability": 25
+  },
+  "thresholds": {
+    "normal_min_exclusive": 75,
+    "moderate_min_inclusive": 50
+  }
+}

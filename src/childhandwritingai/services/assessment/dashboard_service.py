@@ -4,12 +4,16 @@ from datetime import date, timedelta
 from typing import Any
 
 from childhandwritingai.services.assessment.assessment_store import assessment_store
-from childhandwritingai.services.assessment.risk_scoring import (
-    DEFAULT_THRESHOLDS,
+DEMO_RECORD_COUNT = 35
+_ILLUSTRATIVE_SCORES = (
+    2.0, 52.0, 76.0, 58.0, 81.0,
+    2.0, 64.0, 88.0, 2.0, 55.0,
+    79.0, 68.0, 2.0, 84.0, 61.0,
+    2.0, 72.0, 91.0, 54.0, 2.0,
+    86.0, 66.0, 2.0, 78.0, 59.0,
+    2.0, 83.0, 69.0, 2.0, 74.0,
+    87.0, 53.0, 2.0, 80.0, 63.0,
 )
-
-DEMO_RECORD_COUNT = 50
-_ILLUSTRATIVE_SCORES = (82.0, 63.0, 38.0)
 _DEMO_START_DATE = date(2026, 1, 1)
 
 
@@ -38,9 +42,10 @@ def build_dashboard() -> dict[str, Any]:
     return {
         "generated_at": date.today().isoformat(),
         "demo_data_notice": (
-            "The 50 seeded records are SIMULATED / DEMO. Their scores and "
-            "categories are illustrative placeholders, not OCR output, model "
-            "predictions, clinical outcomes, or participant data."
+            "Prototype wireframe: 35 representative participant profiles are "
+            "SIMULATED / DEMO. These values model the post-verification dashboard "
+            "layout and must not be presented as real study participants, model "
+            "results, clinical outcomes, or verified test evidence."
         ),
         "summary": {
             "synthetic_demo_records": len(demo_records),
@@ -78,12 +83,17 @@ def generate_demo_records() -> list[dict[str, Any]]:
     records: list[dict[str, Any]] = []
     for index in range(1, DEMO_RECORD_COUNT + 1):
         score = _ILLUSTRATIVE_SCORES[(index - 1) % len(_ILLUSTRATIVE_SCORES)]
-        category = DEFAULT_THRESHOLDS.classify(score)
+        if score < 50:
+            category = "High Risk"
+        elif score < 75:
+            category = "Moderate Risk"
+        else:
+            category = "Normal"
         is_pending = index % 5 == 0
         records.append(
             {
                 "participant_id": f"KDY-DEMO-{index:03d}",
-                "record_label": "SIMULATED / DEMO",
+                "record_label": "PROTOTYPE WIREFRAME / SIMULATED / DEMO",
                 "record_type": "demo",
                 "is_synthetic": True,
                 "assessment_date": (
@@ -95,7 +105,7 @@ def generate_demo_records() -> list[dict[str, Any]]:
                 "tasks_completed": 4 if is_pending else 6,
                 "task_count": 6,
                 "illustrative_score_percent": score,
-                "illustrative_category": category.value if category else None,
+                "illustrative_category": category,
                 "score_source": "illustrative_placeholder_not_model_output",
             }
         )

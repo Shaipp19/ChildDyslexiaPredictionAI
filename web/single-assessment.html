@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Single handwriting assessment · KADYSNET</title>
+    <link rel="stylesheet" href="/ui/css/styles.css">
+  </head>
+  <body class="dashboard-page">
+    <main class="dashboard-main">
+      <header class="dashboard-header">
+        <div class="dashboard-heading">
+          <p class="dashboard-kicker">KADYSNET <span>Single-image prototype</span></p>
+          <h1>Handwriting pattern analysis</h1>
+          <p class="dashboard-subtitle">
+            Upload one handwriting-only image. Optional reference text enables evidence-based comparison.
+          </p>
+        </div>
+        <nav class="dashboard-nav" aria-label="Primary navigation">
+          <a href="/ui/">Workbench</a>
+          <a href="/ui/assessment.html">Booklet assessment</a>
+          <a href="/ui/single-assessment.html" aria-current="page">Single image</a>
+          <a href="/ui/dashboard.html">Dashboard</a>
+        </nav>
+      </header>
+
+      <aside class="assessment-notice">
+        Research demonstration only. Marker findings are exploratory image observations,
+        not a dyslexia diagnosis or clinical probability. OCR text is uncorrected.
+      </aside>
+
+      <form id="single-assessment-form" class="single-assessment-form">
+        <label class="drop-zone" for="single-handwriting-image">
+          <span class="drop-zone-title">Choose one handwriting image</span>
+          <span>PNG, JPG, or JPEG · up to 10 MB · avoid pages containing substantial printed text</span>
+          <input id="single-handwriting-image" type="file"
+                 accept=".png,.jpg,.jpeg,image/png,image/jpeg" required>
+        </label>
+        <label for="reference-text">Expected/reference text (optional)</label>
+        <textarea id="reference-text" rows="5" maxlength="100000"
+                  placeholder="Example: I am bad in english subject."
+                  spellcheck="false"></textarea>
+        <button id="single-assessment-submit" type="submit">Analyze handwriting image</button>
+      </form>
+
+      <p id="single-assessment-status" role="status" aria-live="polite"></p>
+      <section id="single-assessment-error" class="dashboard-error" role="alert" hidden>
+        <h2>Assessment could not be processed</h2>
+        <p id="single-assessment-error-message"></p>
+      </section>
+
+      <section id="single-assessment-result" class="dashboard-panel" hidden>
+        <div class="dashboard-section-heading">
+          <div>
+            <p class="dashboard-section-kicker">Image report</p>
+            <h2>Single handwriting assessment</h2>
+          </div>
+          <a id="single-report-json" class="button-link button-secondary" href="#" hidden>
+            Download report JSON
+          </a>
+          <a id="single-report-image" class="button-link button-secondary" href="#" hidden>
+            Download annotated image
+          </a>
+        </div>
+
+        <div class="page-visuals">
+          <article class="variant-card">
+            <h3>Original image</h3>
+            <img id="single-original-preview" alt="Uploaded original handwriting image">
+          </article>
+          <article class="variant-card">
+            <h3>Deskewed / segmentation</h3>
+            <img id="single-overlay-preview" alt="Deskewed image with detected line boundaries">
+          </article>
+          <article class="variant-card">
+            <h3>Candidate marker highlights</h3>
+            <img id="single-annotated-preview" alt="Original image annotated with candidate marker locations">
+          </article>
+        </div>
+
+        <article class="variant-card">
+          <h3>Extracted handwriting text</h3>
+          <pre id="single-extracted-text"></pre>
+        </article>
+
+        <article class="variant-card">
+          <h3>Reviewed OCR paragraph</h3>
+          <textarea id="single-reviewed-text" rows="7" spellcheck="false"></textarea>
+          <button id="single-save-review" type="button">Save reviewed text and recalculate</button>
+        </article>
+
+        <section aria-labelledby="raw-reference-heading">
+          <h3 id="raw-reference-heading">Raw OCR, normalization and reference comparison</h3>
+          <div class="single-text-comparison">
+            <article class="variant-card">
+              <h4>Raw OCR transcription</h4>
+              <pre id="single-raw-ocr"></pre>
+            </article>
+            <article class="variant-card">
+              <h4>Normalized text</h4>
+              <pre id="single-normalized-text"></pre>
+            </article>
+            <article class="variant-card">
+              <h4>Expected reference text</h4>
+              <pre id="single-reference-text"></pre>
+            </article>
+          </div>
+          <div id="single-text-differences" class="text-difference-list"></div>
+        </section>
+
+        <section aria-labelledby="marker-heading">
+          <h3 id="marker-heading">Six handwriting markers</h3>
+          <div id="single-marker-grid" class="dashboard-chart-grid"></div>
+        </section>
+
+        <section class="quality-report prototype-score-report">
+          <h3>Prototype Handwriting Screening Estimate</h3>
+          <p id="single-overall-score"></p>
+          <p id="single-category"></p>
+          <p id="single-accuracy-evaluation"></p>
+          <p id="single-ocr-accuracy"></p>
+          <div id="single-component-scores" class="prototype-score-table"></div>
+          <p id="single-calculation"></p>
+          <p id="single-score-disclaimer"></p>
+        </section>
+
+        <section class="quality-report needs-attention">
+          <h3>Printed-text verification</h3>
+          <p id="single-printed-warning"></p>
+        </section>
+
+        <section aria-labelledby="interpretation-heading">
+          <h3 id="interpretation-heading">Interpretation and limitations</h3>
+          <p id="single-interpretation"></p>
+          <ul id="single-limitations"></ul>
+          <p id="single-disclaimer"></p>
+        </section>
+      </section>
+    </main>
+    <script src="/ui/js/single-assessment.js" defer></script>
+  </body>
+</html>

@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     annotations_dir: Path = Path("data/annotations")
     documents_dir: Path = Path("data/documents")
     assessments_dir: Path = Path("data/assessments")
+    single_assessments_dir: Path = Path("data/single_assessments")
     reference_documents_dir: Path = Path("data/reference_documents")
     reference_catalogues_dir: Path = Path("data/reference_catalogues")
     model_checkpoints_dir: Path = Path("models/checkpoints")
@@ -34,6 +35,7 @@ class Settings(BaseSettings):
     trocr_printed_model_name: str = "microsoft/trocr-base-printed"
     ocr_max_new_tokens: int = Field(default=128, ge=1, le=512)
     pdf_render_dpi: int = Field(default=150, ge=72, le=300)
+    assessment_render_dpi: int = Field(default=120, ge=72, le=200)
     max_document_upload_bytes: int = Field(default=50 * 1024 * 1024, ge=1)
     max_free_text_chars: int = Field(default=100_000, ge=1, le=1_000_000)
     max_pdf_pages: int = Field(default=100, ge=1, le=1000)

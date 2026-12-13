@@ -5,6 +5,7 @@ from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
+from typing import Iterator
 
 import pymupdf as fitz
 from PIL import Image, UnidentifiedImageError
@@ -44,6 +45,168 @@ class PDFProcessingResult:
     page_count: int
     pages: tuple[PDFPage, ...]
     has_mixed_content: bool
+
+
+@dataclass
+class RenderedPDFPage:
+    """One rendered page and its open image, valid until the iterator advances."""
+
+    page: PDFPage
+    image: Image.Image
+    _pixmap: fitz.Pixmap | None
+
+
+@dataclass(frozen=True)
+class PDFPageFailure:
+    """Page-local rendering failure that does not prevent later pages processing."""
+
+    page_number: int
+    embedded_text: str
+    text_blocks: tuple[str, ...]
+    rotation: int
+    error: str
+
+
+def iter_pdf_pages(
+    pdf_path: Path,
+    output_dir: Path,
+    *,
+    page_numbers: Collection[int] | None = None,
+    max_rendered_pages: int | None = None,
+    render_dpi: int | None = None,
+    on_document_open: Callable[[int], None] | None = None,
+) -> Iterator[RenderedPDFPage | PDFPageFailure]:
+    """Render selected PDF pages sequentially, holding only the current page image."""
+    pdf_path = Path(pdf_path)
+    dpi = render_dpi or settings.pdf_render_dpi
+    page_limit = settings.max_pdf_pages
+    try:
+        document = fitz.open(pdf_path)
+    except (
+        fitz.FileDataError,
+        fitz.EmptyFileError,
+        OSError,
+        RuntimeError,
+        ValueError,
+    ) as error:
+        raise PDFProcessingError("The uploaded file is not a valid PDF.") from error
+
+    with document:
+        if document.is_encrypted and not document.authenticate(""):
+            raise PDFProcessingError("Password-protected PDFs are not supported.")
+        if document.page_count == 0:
+            raise PDFProcessingError("The PDF contains no pages.")
+        if document.page_count > page_limit:
+            raise PDFProcessingError(
+                f"The PDF exceeds the configured page limit of {page_limit}."
+            )
+
+        if max_rendered_pages is not None and max_rendered_pages < 1:
+            raise PDFProcessingError("The rendered page limit must be positive.")
+        selected_pages = (
+            tuple(page_numbers)
+            if page_numbers is not None
+            else tuple(
+                range(
+                    1,
+                    min(document.page_count, max_rendered_pages or document.page_count)
+                    + 1,
+                )
+            )
+        )
+        if (
+            not selected_pages
+            or selected_pages != tuple(sorted(set(selected_pages)))
+            or any(
+                isinstance(page_number, bool)
+                or page_number < 1
+                or page_number > document.page_count
+                for page_number in selected_pages
+            )
+        ):
+            raise PDFProcessingError(
+                "Selected PDF pages must be unique, ascending, and within the document."
+            )
+        if on_document_open is not None:
+            on_document_open(document.page_count)
+
+        pages_dir = Path(output_dir)
+        try:
+            pages_dir.mkdir(parents=True, exist_ok=True)
+        except OSError as error:
+            logger.exception("Could not create PDF page output directory %s", pages_dir)
+            raise PDFProcessingError("PDF page images could not be saved.") from error
+
+        for page_number in selected_pages:
+            page = document.load_page(page_number - 1)
+            embedded_text = ""
+            text_blocks: tuple[str, ...] = ()
+            image_path = pages_dir / f"page_{page_number:03}.png"
+            pixmap: fitz.Pixmap | None = None
+            image: Image.Image | None = None
+            try:
+                embedded_text = page.get_text("text", sort=True).strip()
+                text_blocks = _extract_text_blocks(page, embedded_text)
+                is_scanned = not bool(embedded_text)
+                pixmap = page.get_pixmap(
+                    matrix=fitz.Matrix(dpi / 72, dpi / 72),
+                    alpha=False,
+                    annots=True,
+                )
+                image = Image.frombuffer(
+                    "RGB",
+                    (pixmap.width, pixmap.height),
+                    pixmap.samples_mv,
+                    "raw",
+                    "RGB",
+                    0,
+                    1,
+                )
+                image.save(image_path, format="PNG")
+                metadata = PDFPage(
+                    page_number=page_number,
+                    embedded_text=embedded_text,
+                    extracted_text=embedded_text,
+                    text_blocks=text_blocks,
+                    text_source="embedded" if embedded_text else "none",
+                    page_image_path=image_path,
+                    width=image.width,
+                    height=image.height,
+                    rotation=page.rotation,
+                    is_scanned=is_scanned,
+                )
+            except (
+                OSError,
+                MemoryError,
+                RuntimeError,
+                TypeError,
+                UnidentifiedImageError,
+                ValueError,
+            ) as error:
+                if image is not None:
+                    image.close()
+                if pixmap is not None:
+                    pixmap = None
+                logger.exception("Could not render assessment PDF page %s", page_number)
+                yield PDFPageFailure(
+                    page_number=page_number,
+                    embedded_text=embedded_text,
+                    text_blocks=text_blocks,
+                    rotation=page.rotation,
+                    error=f"PDF page {page_number} could not be rendered or saved.",
+                )
+                continue
+
+            rendered_page = RenderedPDFPage(
+                page=metadata,
+                image=image,
+                _pixmap=pixmap,
+            )
+            try:
+                yield rendered_page
+            finally:
+                image.close()
+                rendered_page._pixmap = None
 
 
 def process_pdf(

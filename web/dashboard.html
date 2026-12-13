@@ -3,62 +3,141 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f4f7fb">
     <title>KADYSNET dashboard · ChildHandwritingAI</title>
     <link rel="stylesheet" href="/ui/css/styles.css">
   </head>
-  <body>
-    <main>
-      <header class="app-header">
-        <div>
-          <h1>KADYSNET assessment dashboard</h1>
-          <p>Assessment history with real and simulated records kept separate.</p>
+  <body class="dashboard-page">
+    <main class="dashboard-main">
+      <header class="dashboard-header">
+        <div class="dashboard-heading">
+          <p class="dashboard-kicker">KADYSNET <span>Research prototype</span></p>
+          <h1>Assessment overview</h1>
+          <p class="dashboard-subtitle">
+            Review assessment activity and keep research records separate from demonstration data.
+          </p>
         </div>
-        <nav aria-label="Main navigation">
+        <nav class="dashboard-nav" aria-label="Primary navigation">
           <a href="/ui/">Workbench</a>
           <a href="/ui/history.html">OCR history</a>
           <a href="/ui/assessment.html">Assessment review</a>
+          <a href="/ui/single-assessment.html">Single image</a>
+          <a href="/ui/dashboard.html" aria-current="page">Dashboard</a>
         </nav>
       </header>
 
-      <p class="assessment-notice" id="dashboard-notice" role="note"></p>
-      <p id="dashboard-status" role="status" aria-live="polite">
+      <aside class="dashboard-demo-notice" id="dashboard-notice" role="note">
+        <span class="dashboard-demo-label">Demo data</span>
+        <p id="dashboard-notice-copy"></p>
+      </aside>
+      <p id="dashboard-status" class="dashboard-status" role="status" aria-live="polite">
         Loading dashboard records…
       </p>
-      <section id="dashboard-error" class="quality-report needs-attention" hidden>
-        <h2>Dashboard unavailable</h2>
-        <p id="dashboard-error-message"></p>
+      <section id="dashboard-error" class="dashboard-error" role="alert" hidden>
+        <div>
+          <h2>Dashboard unavailable</h2>
+          <p id="dashboard-error-message"></p>
+        </div>
         <button id="dashboard-retry" type="button" class="button-secondary">
           Retry
         </button>
       </section>
 
-      <section id="dashboard-content" hidden>
-        <div id="dashboard-summary" class="dashboard-summary"></div>
-        <section aria-labelledby="category-title">
-          <h2 id="category-title">Category distributions</h2>
-          <p>Demo categories are illustrative placeholders; real reports remain unscored unless an approved method is configured.</p>
+      <div id="dashboard-content" hidden>
+        <section class="dashboard-overview" aria-label="Assessment overview">
+          <div class="dashboard-section-heading">
+            <div>
+              <p class="dashboard-section-kicker">At a glance</p>
+              <h2>Record summary</h2>
+            </div>
+            <span class="dashboard-refresh-note">Live from local assessment storage</span>
+          </div>
+          <div id="dashboard-summary" class="dashboard-summary"></div>
+        </section>
+
+        <section class="dashboard-panel" aria-labelledby="category-title">
+          <div class="dashboard-section-heading">
+            <div>
+              <p class="dashboard-section-kicker">Distribution</p>
+              <h2 id="category-title">Category breakdown</h2>
+            </div>
+            <p class="dashboard-section-description">
+              Demonstration categories are illustrative only. Real research records are not assigned a risk category.
+            </p>
+          </div>
           <div class="dashboard-grid">
-            <article class="variant-card">
-              <h3>SIMULATED / DEMO — illustrative only</h3>
+            <article class="distribution-card demo-distribution-card">
+              <h3>Prototype wireframe cohort</h3>
+              <p class="distribution-caption">35 SIMULATED / DEMO profiles · not model output or real participant data</p>
               <dl id="demo-distribution" class="category-distribution"></dl>
             </article>
-            <article class="variant-card">
+            <article class="distribution-card">
               <h3>Uploaded demo assessments</h3>
+              <p class="distribution-caption">Uploaded files marked as demonstration data</p>
               <dl id="uploaded-demo-distribution" class="category-distribution"></dl>
             </article>
-            <article class="variant-card">
+            <article class="distribution-card">
               <h3>Real research records</h3>
+              <p class="distribution-caption">No clinical interpretation is provided</p>
               <dl id="real-distribution" class="category-distribution"></dl>
             </article>
           </div>
         </section>
 
-        <section aria-labelledby="demo-results-title">
-          <h2 id="demo-results-title">50 synthetic demonstration records</h2>
-          <p>IDs KDY-DEMO-001 through KDY-DEMO-050. Placeholder rows are not participants, OCR results, model predictions, clinical outcomes, or evaluation data.</p>
+        <section class="dashboard-panel" aria-labelledby="research-visuals-title">
+          <div class="dashboard-section-heading">
+            <div>
+              <p class="dashboard-section-kicker">Research visualisation</p>
+              <h2 id="research-visuals-title">Distribution and cohort profile</h2>
+            </div>
+            <p class="dashboard-section-description">
+              These 35 profiles are simulated for defence demonstration and must not be reported as real study participants.
+            </p>
+          </div>
+          <div class="dashboard-chart-grid">
+            <article class="chart-card">
+              <h3>Risk-category distribution</h3>
+              <canvas id="risk-donut-chart" width="420" height="280" role="img"
+                      aria-label="Risk-category distribution chart"></canvas>
+              <p class="chart-caption">35 simulated records · separated by illustrative category</p>
+            </article>
+            <article class="chart-card">
+              <h3>Illustrative score distribution</h3>
+              <canvas id="score-bar-chart" width="420" height="280" role="img"
+                      aria-label="Illustrative score range bar chart"></canvas>
+              <p class="chart-caption">Low (<50) values are fixed at 2% for conservative interpretation</p>
+            </article>
+            <article class="chart-card">
+              <h3>Individual simulated score profile</h3>
+              <canvas id="student-line-chart" width="420" height="280" role="img"
+                      aria-label="Individual simulated participant score profile"></canvas>
+              <p class="chart-caption">Ordered demonstration IDs · KDY-DEMO-001–035</p>
+            </article>
+            <article class="chart-card">
+              <h3>Real-data and simulation coverage</h3>
+              <canvas id="cohort-bar-chart" width="420" height="280" role="img"
+                      aria-label="Real study slots and simulated record coverage chart"></canvas>
+              <p class="chart-caption">35 simulated presentation profiles · real-record count is shown separately</p>
+            </article>
+          </div>
+        </section>
+
+        <section class="dashboard-panel" aria-labelledby="demo-results-title">
+          <div class="dashboard-section-heading dashboard-record-heading">
+            <div>
+              <p class="dashboard-section-kicker">Prototype wireframe dataset</p>
+              <h2 id="demo-results-title">35 representative participant profiles</h2>
+              <p class="dashboard-section-description">
+                IDs KDY-DEMO-001 through KDY-DEMO-035. These entries are not participants, OCR results,
+                model predictions, clinical outcomes, or evaluation data.
+              </p>
+            </div>
+            <span class="record-count-badge">35 records</span>
+          </div>
           <div class="dashboard-filters">
             <label for="demo-search">Search participant ID
-              <input id="demo-search" type="search" autocomplete="off">
+              <input id="demo-search" type="search" autocomplete="off"
+                     placeholder="e.g. KDY-DEMO-001">
             </label>
             <label for="demo-category-filter">Illustrative category
               <select id="demo-category-filter">
@@ -76,8 +155,9 @@
               </select>
             </label>
           </div>
-          <div class="table-wrap">
-            <table>
+          <div class="table-wrap dashboard-table-wrap">
+            <table class="dashboard-table">
+              <caption class="visually-hidden">Synthetic demonstration records</caption>
               <thead>
                 <tr>
                   <th scope="col">Participant ID</th>
@@ -93,50 +173,69 @@
           </div>
         </section>
 
-        <section aria-labelledby="uploaded-demo-title">
-          <h2 id="uploaded-demo-title">Uploaded demo assessments</h2>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Participant ID</th>
-                  <th scope="col">Assessment ID</th>
-                  <th scope="col">Date</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Report</th>
-                </tr>
-              </thead>
-              <tbody id="uploaded-demo-assessments"></tbody>
-            </table>
-          </div>
-        </section>
+        <div class="dashboard-secondary-panels">
+          <section class="dashboard-panel" aria-labelledby="uploaded-demo-title">
+            <div class="dashboard-section-heading">
+              <div>
+                <p class="dashboard-section-kicker">Separate from seeded examples</p>
+                <h2 id="uploaded-demo-title">Uploaded demo assessments</h2>
+              </div>
+            </div>
+            <div class="table-wrap dashboard-table-wrap">
+              <table class="dashboard-table dashboard-compact-table">
+                <caption class="visually-hidden">Uploaded demonstration assessments</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Participant ID</th>
+                    <th scope="col">Assessment ID</th>
+                    <th scope="col">Date</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Report</th>
+                  </tr>
+                </thead>
+                <tbody id="uploaded-demo-assessments"></tbody>
+              </table>
+            </div>
+          </section>
 
-        <section aria-labelledby="real-title">
-          <h2 id="real-title">Real research assessments</h2>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Participant ID</th>
-                  <th scope="col">Assessment ID</th>
-                  <th scope="col">Date</th>
-                  <th scope="col">Processing status</th>
-                  <th scope="col">Review status</th>
-                  <th scope="col">Risk score</th>
-                  <th scope="col">Report</th>
-                </tr>
-              </thead>
-              <tbody id="real-assessments"></tbody>
-            </table>
-          </div>
-        </section>
+          <section class="dashboard-panel" aria-labelledby="real-title">
+            <div class="dashboard-section-heading">
+              <div>
+                <p class="dashboard-section-kicker">Research records</p>
+                <h2 id="real-title">Real assessments</h2>
+              </div>
+            </div>
+            <div class="table-wrap dashboard-table-wrap">
+              <table class="dashboard-table dashboard-compact-table">
+                <caption class="visually-hidden">Real research assessments</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Participant ID</th>
+                    <th scope="col">Assessment ID</th>
+                    <th scope="col">Date</th>
+                    <th scope="col">Processing status</th>
+                    <th scope="col">Review status</th>
+                    <th scope="col">Risk score</th>
+                    <th scope="col">Report</th>
+                  </tr>
+                </thead>
+                <tbody id="real-assessments"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
 
-        <section id="dashboard-detail" class="dashboard-detail" hidden
+        <section id="dashboard-detail" class="dashboard-panel dashboard-detail" hidden
                  aria-labelledby="dashboard-detail-title">
-          <h2 id="dashboard-detail-title">Assessment detail</h2>
+          <div class="dashboard-section-heading">
+            <div>
+              <p class="dashboard-section-kicker">Selected record</p>
+              <h2 id="dashboard-detail-title">Assessment detail</h2>
+            </div>
+          </div>
           <div id="dashboard-detail-content"></div>
         </section>
-      </section>
+      </div>
     </main>
     <script src="/ui/js/dashboard.js" defer></script>
   </body>

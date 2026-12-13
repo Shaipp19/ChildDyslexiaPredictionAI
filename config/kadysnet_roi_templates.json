@@ -1,0 +1,53 @@
+{
+  "canonical_page": {
+    "coordinate_system": "normalized",
+    "width": 595.28,
+    "height": 841.89
+  },
+  "parts": {
+    "1": [
+      {"prompt_id":"word-1-01","question_id":"word-1-01","expected_text":"bed","x":0.215,"y":0.265,"width":0.265,"height":0.070},
+      {"prompt_id":"word-1-02","question_id":"word-1-02","expected_text":"bat","x":0.215,"y":0.340,"width":0.265,"height":0.070},
+      {"prompt_id":"word-1-03","question_id":"word-1-03","expected_text":"dab","x":0.215,"y":0.415,"width":0.265,"height":0.070},
+      {"prompt_id":"word-1-04","question_id":"word-1-04","expected_text":"nap","x":0.215,"y":0.490,"width":0.265,"height":0.070},
+      {"prompt_id":"word-1-05","question_id":"word-1-05","expected_text":"pit","x":0.215,"y":0.565,"width":0.265,"height":0.070},
+      {"prompt_id":"word-1-06","question_id":"word-1-06","expected_text":"stop","x":0.215,"y":0.640,"width":0.265,"height":0.070},
+      {"prompt_id":"word-1-07","question_id":"word-1-07","expected_text":"bad","x":0.215,"y":0.680,"width":0.265,"height":0.080},
+      {"prompt_id":"word-1-08","question_id":"word-1-08","expected_text":"fed","x":0.675,"y":0.265,"width":0.238,"height":0.070},
+      {"prompt_id":"word-1-09","question_id":"word-1-09","expected_text":"tab","x":0.675,"y":0.340,"width":0.238,"height":0.070},
+      {"prompt_id":"word-1-10","question_id":"word-1-10","expected_text":"pad","x":0.675,"y":0.415,"width":0.238,"height":0.070},
+      {"prompt_id":"word-1-11","question_id":"word-1-11","expected_text":"net","x":0.675,"y":0.490,"width":0.238,"height":0.070},
+      {"prompt_id":"word-1-12","question_id":"word-1-12","expected_text":"tip","x":0.675,"y":0.565,"width":0.238,"height":0.070},
+      {"prompt_id":"word-1-13","question_id":"word-1-13","expected_text":"spot","x":0.675,"y":0.640,"width":0.238,"height":0.070},
+      {"prompt_id":"word-1-14","question_id":"word-1-14","expected_text":"dad","x":0.675,"y":0.680,"width":0.238,"height":0.080}
+    ],
+    "2": [
+      {"prompt_id":"word-2-01","question_id":"item-2-01","expected_text":"bed","x":0.09,"y":0.205,"width":0.86,"height":0.055},
+      {"prompt_id":"word-2-02","question_id":"item-2-02","expected_text":"dog","x":0.09,"y":0.282,"width":0.86,"height":0.055},
+      {"prompt_id":"word-2-03","question_id":"item-2-03","expected_text":"pin","x":0.09,"y":0.359,"width":0.86,"height":0.055},
+      {"prompt_id":"word-2-04","question_id":"item-2-04","expected_text":"pot","x":0.09,"y":0.436,"width":0.86,"height":0.055},
+      {"prompt_id":"word-2-05","question_id":"item-2-05","expected_text":"ship","x":0.09,"y":0.513,"width":0.86,"height":0.055},
+      {"prompt_id":"word-2-06","question_id":"item-2-06","expected_text":"flag","x":0.09,"y":0.590,"width":0.86,"height":0.055},
+      {"prompt_id":"word-2-07","question_id":"item-2-07","expected_text":"stop","x":0.09,"y":0.667,"width":0.86,"height":0.055},
+      {"prompt_id":"word-2-08","question_id":"item-2-08","expected_text":"garden","x":0.09,"y":0.744,"width":0.86,"height":0.055}
+    ],
+    "3": [
+      {"prompt_id":"sentence-3-01","question_id":"sentence-3-01","expected_text":"The quick brown fox jumps over the lazy dog.","x":0.09,"y":0.185,"width":0.86,"height":0.085},
+      {"prompt_id":"sentence-3-02","question_id":"sentence-3-02","expected_text":"Dyslexia can make reading and writing a challenge. Letters like b and d often get mixed up, and words can look jumbled.","x":0.09,"y":0.315,"width":0.86,"height":0.115},
+      {"prompt_id":"sentence-3-03","question_id":"sentence-3-03","expected_text":"The PARK was filled with CHILDREN playing games on a bright sunny day.","x":0.09,"y":0.465,"width":0.86,"height":0.105},
+      {"prompt_id":"sentence-3-04","question_id":"sentence-3-04","expected_text":"Gardening is a wonderful hobby that brings peace and joy to many people.","x":0.09,"y":0.620,"width":0.86,"height":0.105},
+      {"prompt_id":"sentence-3-05","question_id":"sentence-3-05","expected_text":"On Monday morning, the busy bridge was crowded with cars and buses.","x":0.09,"y":0.740,"width":0.86,"height":0.125}
+    ],
+    "4": [
+      {"prompt_id":"sentence-4-01","question_id":"sentence-4-01","expected_text":"The dog is playing in the garden.","x":0.09,"y":0.250,"width":0.86,"height":0.180},
+      {"prompt_id":"sentence-4-02","question_id":"sentence-4-02","expected_text":"The little boy went to the park on Monday.","x":0.09,"y":0.475,"width":0.86,"height":0.205}
+    ],
+    "5": [
+      {"prompt_id":"paragraph-5-01","question_id":"paragraph-5-01","expected_text":"In the large city, there was a beautiful park where children loved to play.","x":0.09,"y":0.245,"width":0.86,"height":0.230},
+      {"prompt_id":"paragraph-5-02","question_id":"paragraph-5-02","expected_text":"During the summer holidays, many families visit the forest.","x":0.09,"y":0.510,"width":0.86,"height":0.240}
+    ],
+    "6": [
+      {"prompt_id":"independent-6-01","question_id":"independent-6-01","expected_text":null,"x":0.09,"y":0.210,"width":0.86,"height":0.590}
+    ]
+  }
+}

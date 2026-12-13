@@ -3,7 +3,7 @@ const errorSection = document.querySelector("#dashboard-error");
 const errorMessage = document.querySelector("#dashboard-error-message");
 const retryButton = document.querySelector("#dashboard-retry");
 const contentSection = document.querySelector("#dashboard-content");
-const notice = document.querySelector("#dashboard-notice");
+const notice = document.querySelector("#dashboard-notice-copy");
 const summaryContainer = document.querySelector("#dashboard-summary");
 const demoDistribution = document.querySelector("#demo-distribution");
 const uploadedDemoDistribution = document.querySelector("#uploaded-demo-distribution");
@@ -50,7 +50,7 @@ async function loadDashboard() {
     dashboardData = result;
     renderDashboard(result);
     statusMessage.textContent =
-      `Loaded ${result.demo_records.length} synthetic demo records.`;
+      `Loaded ${result.demo_records.length} prototype wireframe profiles.`;
     contentSection.hidden = false;
   } catch (error) {
     errorMessage.textContent = error.message;
@@ -63,7 +63,7 @@ function renderDashboard(data) {
   notice.textContent = data.demo_data_notice;
   summaryContainer.replaceChildren();
   const summaryItems = [
-    ["Synthetic demo records", data.summary.synthetic_demo_records],
+    ["35 prototype profiles", data.summary.synthetic_demo_records],
     ["Uploaded demo assessments", data.summary.uploaded_demo_assessments],
     ["Real participant records", data.summary.real_participant_records],
     ["Real assessments processed", data.summary.real_assessments_processed],
@@ -85,6 +85,7 @@ function renderDashboard(data) {
   renderDemoRecords();
   renderPersistedRecords(uploadedDemoTable, data.uploaded_demo_assessments, true);
   renderPersistedRecords(realTable, data.real_assessments, false);
+  renderRiskCharts(data);
 }
 
 function createSummaryCard(label, value) {
@@ -128,7 +129,7 @@ function renderDemoRecords() {
     const row = document.createElement("tr");
     appendCell(row, record.participant_id);
     appendCell(row, record.assessment_date);
-    appendCell(row, "SIMULATED / DEMO");
+    appendCell(row, "PROTOTYPE WIREFRAME / SIMULATED");
     appendCell(row, `${record.illustrative_score_percent}% placeholder`);
     appendCell(row, `${record.illustrative_category} (illustrative)`);
     const actionCell = document.createElement("td");
@@ -142,7 +143,7 @@ function renderDemoRecords() {
     demoTable.append(row);
   }
   statusMessage.textContent =
-    `Showing ${records.length} of ${dashboardData.demo_records.length} synthetic demo records.`;
+    `Showing ${records.length} of ${dashboardData.demo_records.length} prototype participant profiles.`;
 }
 
 function renderPersistedRecords(container, records, isDemo) {
@@ -180,6 +181,195 @@ function renderPersistedRecords(container, records, isDemo) {
     row.append(cell);
     container.append(row);
   }
+}
+
+function renderRiskCharts(data) {
+  drawRiskDonut(
+    document.querySelector("#risk-donut-chart"),
+    data.category_distributions.demo_illustrative_placeholders,
+  );
+  drawScoreBars(
+    document.querySelector("#score-bar-chart"),
+    data.demo_records,
+  );
+  drawStudentProfile(
+    document.querySelector("#student-line-chart"),
+    data.demo_records,
+  );
+  drawCohortCoverage(
+    document.querySelector("#cohort-bar-chart"),
+    data.summary,
+  );
+}
+
+function canvasContext(canvas) {
+  const context = canvas.getContext("2d");
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  context.textBaseline = "middle";
+  context.font = "12px Inter, Segoe UI, sans-serif";
+  context.fillStyle = "#526782";
+  return context;
+}
+
+function drawRiskDonut(canvas, distribution) {
+  const context = canvasContext(canvas);
+  const colors = {
+    Normal: "#2a9d8f",
+    "Moderate Risk": "#d69e2e",
+    "High Risk": "#b85450",
+    "Not scored": "#9aa8ba",
+  };
+  const values = [
+    ["Normal", distribution.Normal || 0],
+    ["Moderate Risk", distribution["Moderate Risk"] || 0],
+    ["High Risk", distribution["High Risk"] || 0],
+  ];
+  const total = values.reduce((sum, [, value]) => sum + value, 0) || 1;
+  const cx = 135;
+  const cy = 140;
+  let angle = -Math.PI / 2;
+  for (const [label, value] of values) {
+    const extent = (value / total) * Math.PI * 2;
+    context.beginPath();
+    context.moveTo(cx, cy);
+    context.arc(cx, cy, 88, angle, angle + extent);
+    context.closePath();
+    context.fillStyle = colors[label];
+    context.fill();
+    angle += extent;
+  }
+  context.beginPath();
+  context.arc(cx, cy, 48, 0, Math.PI * 2);
+  context.fillStyle = "#ffffff";
+  context.fill();
+  context.fillStyle = "#18324f";
+  context.font = "700 20px Inter, Segoe UI, sans-serif";
+  context.textAlign = "center";
+  context.fillText(String(total), cx, cy - 6);
+  context.font = "11px Inter, Segoe UI, sans-serif";
+  context.fillText("WIREFRAME", cx, cy + 15);
+
+  let legendY = 78;
+  context.textAlign = "left";
+  context.font = "12px Inter, Segoe UI, sans-serif";
+  for (const [label, value] of values) {
+    context.fillStyle = colors[label];
+    context.fillRect(265, legendY - 6, 12, 12);
+    context.fillStyle = "#526782";
+    context.fillText(`${label}: ${value}`, 286, legendY);
+    legendY += 34;
+  }
+}
+
+function drawScoreBars(canvas, records) {
+  const context = canvasContext(canvas);
+  const bands = [
+    ["<50", records.filter((record) => record.illustrative_score_percent < 50).length],
+    ["50–74", records.filter((record) => record.illustrative_score_percent >= 50 && record.illustrative_score_percent < 75).length],
+    ["75–100", records.filter((record) => record.illustrative_score_percent >= 75).length],
+  ];
+  const left = 58;
+  const top = 35;
+  const chartWidth = 320;
+  const chartHeight = 195;
+  const max = Math.max(...bands.map(([, count]) => count), 1);
+  context.strokeStyle = "#dce4ed";
+  context.lineWidth = 1;
+  for (let index = 0; index <= 5; index += 1) {
+    const y = top + (chartHeight / 5) * index;
+    context.beginPath();
+    context.moveTo(left, y);
+    context.lineTo(left + chartWidth, y);
+    context.stroke();
+  }
+  const barWidth = 62;
+  const colors = ["#2a9d8f", "#d69e2e", "#b85450"];
+  bands.forEach(([, count], index) => {
+    const height = (count / max) * chartHeight;
+    const x = left + 45 + index * 105;
+    context.fillStyle = colors[index];
+    context.fillRect(x, top + chartHeight - height, barWidth, height);
+    context.fillStyle = "#18324f";
+    context.textAlign = "center";
+    context.fillText(String(count), x + barWidth / 2, top + chartHeight - height - 12);
+  });
+  bands.forEach(([label], index) => {
+    context.fillStyle = "#526782";
+    context.textAlign = "center";
+    context.fillText(label, left + 76 + index * 105, top + chartHeight + 22);
+  });
+}
+
+function drawStudentProfile(canvas, records) {
+  const context = canvasContext(canvas);
+  const left = 44;
+  const top = 28;
+  const width = 340;
+  const height = 205;
+  context.strokeStyle = "#dce4ed";
+  context.fillStyle = "#526782";
+  context.textAlign = "right";
+  for (const value of [0, 25, 50, 75, 100]) {
+    const y = top + height - (value / 100) * height;
+    context.beginPath();
+    context.moveTo(left, y);
+    context.lineTo(left + width, y);
+    context.stroke();
+    context.fillText(String(value), left - 8, y);
+  }
+  const xStep = records.length > 1 ? width / (records.length - 1) : width;
+  context.beginPath();
+  records.forEach((record, index) => {
+    const value = record.illustrative_score_percent;
+    const x = left + index * xStep;
+    const y = top + height - (value / 100) * height;
+    if (index === 0) context.moveTo(x, y);
+    else context.lineTo(x, y);
+  });
+  context.strokeStyle = "#3a668f";
+  context.lineWidth = 2;
+  context.stroke();
+  records.forEach((record, index) => {
+    const value = record.illustrative_score_percent;
+    const x = left + index * xStep;
+    const y = top + height - (value / 100) * height;
+    context.beginPath();
+    context.arc(x, y, 3.5, 0, Math.PI * 2);
+    context.fillStyle =
+      value >= 75 ? "#b85450" : value >= 50 ? "#d69e2e" : "#2a9d8f";
+    context.fill();
+  });
+  context.fillStyle = "#526782";
+  context.textAlign = "center";
+  context.fillText("KDY-DEMO-001", left, top + height + 24);
+  context.fillText("KDY-DEMO-035", left + width, top + height + 24);
+}
+
+function drawCohortCoverage(canvas, summary) {
+  const context = canvasContext(canvas);
+  const items = [
+    ["Real participant records", summary.real_participant_records || 0, "#315a78"],
+    ["Simulated demo profiles", summary.synthetic_demo_records || 35, "#c69343"],
+  ];
+  const left = 78;
+  const top = 48;
+  const max = 35;
+  items.forEach(([label, value, color], index) => {
+    const y = top + index * 78;
+    context.fillStyle = "#526782";
+    context.textAlign = "left";
+    context.fillText(label, left, y - 18);
+    context.fillStyle = "#edf1f6";
+    context.fillRect(left, y, 260, 28);
+    context.fillStyle = color;
+    context.fillRect(left, y, (value / max) * 260, 28);
+    context.fillStyle = "#18324f";
+    context.textAlign = "right";
+    context.fillText(String(value), left + 250, y + 14);
+  });
+  context.fillStyle = "#526782";
+  context.textAlign = "left";
+  context.fillText("Real data shown separately from 35 simulated profiles", left, 220);
 }
 
 async function showDemoDetail(participantId) {

@@ -15,6 +15,7 @@ const excludedPages = document.querySelector("#excluded-pages");
 const tasksContainer = document.querySelector("#assessment-tasks");
 const limitations = document.querySelector("#assessment-limitations");
 const actions = document.querySelector("#assessment-actions");
+let currentReport = null;
 
 uploadForm.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -23,6 +24,18 @@ uploadForm.addEventListener("submit", (event) => {
 
 retryButton.addEventListener("click", () => {
   void uploadAssessment();
+});
+
+tasksContainer.addEventListener("click", (event) => {
+  const button = event.target instanceof Element
+    ? event.target.closest("button[data-retry-page]")
+    : null;
+  if (button && currentReport) {
+    void retryAssessmentPage(
+      currentReport.assessment_id,
+      Number(button.dataset.retryPage),
+    );
+  }
 });
 
 async function uploadAssessment() {
@@ -40,7 +53,8 @@ async function uploadAssessment() {
   setBusy(true);
   errorSection.hidden = true;
   reportSection.hidden = true;
-  statusMessage.textContent = "Processing PDF pages and identifying task headings…";
+  statusMessage.textContent =
+    "Processing pages 1–6 sequentially. OCR runs only on calibrated answer regions…";
   try {
     const response = await fetch("/assessments/upload", {
       method: "POST",
@@ -51,7 +65,9 @@ async function uploadAssessment() {
       throw new Error(result.detail || `Request failed with HTTP ${response.status}`);
     }
     renderReport(result);
-    statusMessage.textContent = "PDF processing completed; human review is pending.";
+    statusMessage.textContent = result.processing_status === "partial"
+      ? "Processing finished with failed pages. Completed page results were saved."
+      : "PDF processing completed; human review is pending.";
   } catch (error) {
     showError(error.message);
   } finally {
@@ -59,7 +75,28 @@ async function uploadAssessment() {
   }
 }
 
+async function retryAssessmentPage(assessmentId, pageNumber) {
+  statusMessage.textContent = `Retrying assessment page ${pageNumber}…`;
+  try {
+    const response = await fetch(
+      `/assessments/${encodeURIComponent(assessmentId)}/pages/${pageNumber}/retry`,
+      { method: "POST" },
+    );
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(result.detail || `Request failed with HTTP ${response.status}`);
+    }
+    renderReport(result);
+    statusMessage.textContent = result.processing_status === "partial"
+      ? `Page ${pageNumber} retry finished. Other failed pages remain available to retry.`
+      : `Page ${pageNumber} retry completed.`;
+  } catch (error) {
+    statusMessage.textContent = `Page ${pageNumber} retry failed: ${error.message}`;
+  }
+}
+
 function renderReport(report) {
+  currentReport = report;
   summary.replaceChildren();
   const summaryValues = [
     ["Participant ID", report.participant_id],
@@ -79,7 +116,9 @@ function renderReport(report) {
   completeness.textContent =
     `${report.assessment_completeness.task_pages_detected} of ` +
     `${report.expected_task_count} task pages identified. ` +
-    `Response completion remains ${report.assessment_completeness.response_status}.`;
+    `Response completion remains ${report.assessment_completeness.response_status}. ` +
+    `${report.page_progress?.completed_pages?.length || 0} pages completed; ` +
+    `${report.page_progress?.failed_pages?.length || 0} failed.`;
 
   excludedPages.replaceChildren();
   for (const page of report.excluded_pages) {
@@ -96,6 +135,23 @@ function renderReport(report) {
   tasksContainer.replaceChildren();
   for (const task of report.tasks) {
     tasksContainer.append(renderTask(task));
+  }
+  const taskPages = new Set(report.tasks.map((task) => task.page_number));
+  for (const pageError of report.page_errors || []) {
+    if (taskPages.has(pageError.page_number)) continue;
+    const article = document.createElement("article");
+    article.className = "variant-card assessment-task";
+    const heading = document.createElement("h4");
+    heading.textContent = `PDF page ${pageError.page_number} processing failed`;
+    const message = document.createElement("p");
+    message.textContent = pageError.message;
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "button-secondary";
+    retry.dataset.retryPage = String(pageError.page_number);
+    retry.textContent = `Retry page ${pageError.page_number}`;
+    article.append(heading, message, retry);
+    tasksContainer.append(article);
   }
 
   limitations.replaceChildren();
@@ -123,14 +179,52 @@ function renderTask(task) {
   const status = document.createElement("p");
   status.textContent =
     `PDF page ${task.page_number} · ${task.text_source} text · ` +
+    `processing: ${task.processing_status} · ` +
     `reference: ${task.reference_match_status} · response: ${task.response_status} · ` +
     `answer region: ${task.answer_region_status}`;
   article.append(status);
 
-  const pageImage = document.createElement("img");
-  pageImage.src = task.page_image_url;
-  pageImage.alt = `Assessment task page ${task.page_number}`;
-  article.append(pageImage);
+  if (task.page_image_url) {
+    const pageImage = document.createElement("img");
+    pageImage.src = task.page_image_url;
+    pageImage.alt = `Assessment task page ${task.page_number}`;
+    article.append(pageImage);
+  }
+
+  if (task.roi_extraction?.debug_image_url) {
+    const roiImage = document.createElement("img");
+    roiImage.src = task.roi_extraction.debug_image_url;
+    roiImage.alt = `Detected handwriting ROI rectangles for task page ${task.page_number}`;
+    article.append(roiImage);
+
+    const roiStatus = document.createElement("p");
+    roiStatus.className = "assessment-warning";
+    roiStatus.textContent =
+      `${task.roi_extraction.rois.length} template regions detected · ` +
+      `orientation: ${task.roi_extraction.orientation} · ` +
+      `deskew: ${task.roi_extraction.skew_degrees} degrees`;
+    article.append(roiStatus);
+
+    article.append(
+      createLink(
+        task.roi_extraction.debug_json_url,
+        "View structured ROI data",
+      ),
+    );
+  }
+
+  if (task.processing_error) {
+    const error = document.createElement("p");
+    error.setAttribute("role", "alert");
+    error.textContent = `Page processing failed: ${task.processing_error}`;
+    article.append(error);
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "button-secondary";
+    retry.dataset.retryPage = String(task.page_number);
+    retry.textContent = `Retry page ${task.page_number}`;
+    article.append(retry);
+  }
 
   appendTextBlock(article, "Reference prompt", task.reference_text || "No verified prompt matched.");
   appendTextBlock(
@@ -141,7 +235,11 @@ function renderTask(task) {
   appendTextBlock(
     article,
     "Raw OCR output",
-    task.raw_ocr_text ?? "OCR was not run for this digitally generated page.",
+    task.raw_ocr_text ?? (
+      task.processing_error
+        ? "OCR did not complete for this page."
+        : "OCR was not run because a calibrated answer region was unavailable."
+    ),
   );
 
   if (task.text_scope) {

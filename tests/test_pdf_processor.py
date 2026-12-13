@@ -7,7 +7,10 @@ import pytest
 from PIL import Image
 
 from childhandwritingai.services.documents.pdf_processor import (
+    PDFPageFailure,
     PDFProcessingError,
+    RenderedPDFPage,
+    iter_pdf_pages,
     process_pdf,
 )
 
@@ -196,3 +199,70 @@ def test_page_limit_is_enforced(tmp_path) -> None:
 
     with pytest.raises(PDFProcessingError, match="page limit"):
         process_pdf(pdf_path, tmp_path / "rendered", max_pages=1)
+
+
+def test_page_iterator_renders_only_selected_pages_and_releases_previous_image(
+    tmp_path,
+) -> None:
+    """The assessment iterator does not render excluded pages or retain old images."""
+    pdf_path = tmp_path / "nine-pages.pdf"
+    _create_pdf(pdf_path, [(f"Page {page}", False, 0) for page in range(1, 10)])
+    observed_page_counts: list[int] = []
+    iterator = iter_pdf_pages(
+        pdf_path,
+        tmp_path / "rendered",
+        max_rendered_pages=6,
+        render_dpi=120,
+        on_document_open=observed_page_counts.append,
+    )
+
+    first = next(iterator)
+    assert isinstance(first, RenderedPDFPage)
+    assert first.page.page_number == 1
+    assert first.page.width == 700
+
+    second = next(iterator)
+    assert isinstance(second, RenderedPDFPage)
+    with pytest.raises(ValueError, match="closed"):
+        first.image.getpixel((0, 0))
+    assert first._pixmap is None
+    assert second.page.page_number == 2
+
+    pages = [second.page.page_number]
+    for item in iterator:
+        assert isinstance(item, RenderedPDFPage)
+        pages.append(item.page.page_number)
+
+    assert observed_page_counts == [9]
+    assert pages == [2, 3, 4, 5, 6]
+    assert sorted(path.name for path in (tmp_path / "rendered").glob("*.png")) == [
+        f"page_{page:03}.png" for page in range(1, 7)
+    ]
+
+
+def test_page_iterator_reports_render_failure_and_continues(tmp_path, monkeypatch) -> None:
+    """One bad page yields a page-local error and later pages still render."""
+    pdf_path = tmp_path / "three-pages.pdf"
+    _create_pdf(pdf_path, [(f"Page {page}", False, 0) for page in range(1, 4)])
+    original_get_pixmap = fitz.Page.get_pixmap
+
+    def fail_second_page(page, *args, **kwargs):
+        if page.number == 1:
+            raise RuntimeError("simulated render failure")
+        return original_get_pixmap(page, *args, **kwargs)
+
+    monkeypatch.setattr(fitz.Page, "get_pixmap", fail_second_page)
+    results = list(
+        iter_pdf_pages(
+            pdf_path,
+            tmp_path / "rendered",
+            max_rendered_pages=3,
+            render_dpi=120,
+        )
+    )
+
+    assert isinstance(results[0], RenderedPDFPage)
+    assert isinstance(results[1], PDFPageFailure)
+    assert results[1].page_number == 2
+    assert isinstance(results[2], RenderedPDFPage)
+    assert results[2].page.page_number == 3

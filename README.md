@@ -255,6 +255,28 @@ Evaluation API:
   `GET /evaluation/reports/{report_id}/confusions.csv` download the generated
   reports.
 
+## Single-image handwriting demonstration
+
+Open <http://127.0.0.1:8000/ui/single-assessment.html> to upload one PNG, JPG,
+or JPEG handwriting-only image. The original is preserved under
+`single_assessments_dir`. Existing grayscale conversion, denoising, CLAHE
+enhancement, deskew, line segmentation, and TrOCR components are reused.
+
+An optional expected/reference text enables evidence-based character
+comparison. Without reference text, substitution and omission markers remain
+`Needs review` and are not confirmed. The six displayed markers are exploratory
+image observations; they are not dyslexia markers or diagnoses.
+
+The API endpoint `POST /single-assessment/analyze` accepts multipart fields
+`file` and optional `reference_text`. Reports are available at
+`GET /single-assessment/{assessment_id}`, and JSON and evidence URLs are returned
+by the upload response. PDFs and substantial printed booklet pages are excluded
+from this mode. Printed-text presence may require manual verification.
+
+No approved risk/rubric aggregation is configured. The report explicitly
+states that overall risk score is unavailable and OCR confidence is not used as
+a dyslexia score.
+
 ## KADYSNET assessment intake (Phase 1)
 
 Open <http://127.0.0.1:8000/ui/assessment.html> to upload a completed
@@ -269,6 +291,37 @@ If a verified reference catalogue is active, it is matched by task part and
 normalized task title; copying prompts are extracted from that catalogue's
 reviewed page text. Unknown or unmatched pages are not force-matched.
 
+Assessment PDFs are processed one page at a time, limited to physical PDF pages
+1–6. Pages 7 and later are not rendered or sent to OCR. The assessment renderer
+defaults to 120 DPI (`CHAI_ASSESSMENT_RENDER_DPI`), separately from the general
+document renderer. Original PDFs are streamed to disk in bounded chunks rather
+than copied into one application-memory buffer. The existing TrOCR model remains
+lazy-loaded and shared; scanned-page headings and calibrated answer regions are
+recognized sequentially on CPU. Page image buffers and line-crop arrays are
+released before the next page is rendered.
+
+Handwriting OCR requires explicit answer-region calibration on the verified
+reference catalogue prompt. A region uses normalized page coordinates, for
+example:
+`{"coordinate_system":"normalized","x":0.1,"y":0.3,"width":0.6,"height":0.2}`.
+Scanned pages use OCR only on the printed heading band to identify supported
+KADYSNET Part/task combinations. If no verified catalogue calibration exists,
+the fixed page layout in `config/kadysnet_roi_templates.json` is used for
+handwriting-only regions. This template is derived from `Final_Assessment.pdf`
+and normalized to page coordinates. The system then excludes printed prompts,
+instructions and page numbers and sends only identified answer crops to TrOCR.
+Low-ink or layout-ambiguous crops are flagged for manual review and are not sent
+to OCR. It never guesses answer coordinates outside the fixed part templates.
+Each page result is saved as it finishes. A failed page is retained in the report
+and may be retried without reprocessing completed pages:
+
+- `POST /assessments/{assessment_id}/pages/{page_number}/retry`
+
+The assessment screen shows page processing status and a retry action for failed
+task pages. `page_progress` in each assessment report lists completed pages,
+failed pages, and the current page. Partial reports remain available even if a
+page fails.
+
 - `POST /assessments/upload` accepts multipart fields `participant_id`,
   `record_type` (`real` or `demo`), and a PDF `file`.
 - `GET /assessments/{assessment_id}` returns the report.
@@ -278,15 +331,13 @@ reviewed page text. Unknown or unmatched pages are not force-matched.
   identified task page, and the `/lines/{line_number}` route serves its saved
   OCR line crop.
 
-Scanned task pages are segmented and sent through the existing TrOCR
-recognizer. Task pages containing embedded images alongside printed text are
-also sent to OCR; digitally generated, text-only pages are not. Until answer
-regions are calibrated, OCR is full-page and may contain printed prompts or
-instructions. OCR output remains raw, unverified, and separate from any
-reference prompt. The page image and line crops are available for inspection.
-For image-only scans, task-page identification depends on TrOCR reading the
-printed Part heading; visual template alignment is not implemented. Failed or
-ambiguous headings remain unassigned rather than being inferred.
+Scanned task headings are read sequentially from the page's printed header band
+using the existing shared TrOCR model. A scanned page is assigned only when OCR
+finds a supported Part number and task type; page number alone is never used to
+force a reference match. Handwriting OCR runs only on explicitly calibrated
+answer regions. OCR output remains raw and unverified, and visual template
+alignment is not implemented. Unreadable or ambiguous headings remain
+unassigned rather than being inferred.
 Digital PDF fixtures validate embedded-text extraction and task identification
 only; they are not handwriting OCR or handwriting-feature evidence.
 

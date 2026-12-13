@@ -20,6 +20,9 @@ class RecognizedLine:
     raw_transcription: str
     model_name: str
     processing_time_seconds: float
+    alternatives: tuple[str, ...] = ()
+    character_confidence: tuple[float, ...] = ()
+    confidence_available: bool = False
 
 
 @dataclass(frozen=True)
@@ -85,6 +88,9 @@ def _recognized_line(line_number: int, result: OCRTranscription) -> RecognizedLi
         raw_transcription=result.raw_transcription,
         model_name=result.model_name,
         processing_time_seconds=result.processing_time_seconds,
+        alternatives=result.alternatives,
+        character_confidence=result.character_confidence,
+        confidence_available=result.confidence_available,
     )
 
 

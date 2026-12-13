@@ -20,6 +20,7 @@ from childhandwritingai.api.routes import (
     quality,
     references,
     segmentation,
+    single_assessment,
 )
 from childhandwritingai.core.config import settings
 from childhandwritingai.core.exceptions import ApplicationError
@@ -51,6 +52,7 @@ def create_app() -> FastAPI:
     application.include_router(segmentation.router)
     application.include_router(ocr.router)
     application.include_router(ocr.history_router)
+    application.include_router(single_assessment.router)
     application.add_exception_handler(ApplicationError, _handle_application_error)
 
     web_dir = settings.resolve_path(settings.web_dir)

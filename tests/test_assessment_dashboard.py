@@ -9,7 +9,7 @@ from childhandwritingai.main import app
 client = TestClient(app)
 
 
-def test_dashboard_has_fifty_labeled_placeholders_without_persisting_them(
+def test_dashboard_has_thirty_five_labeled_simulated_profiles(
     tmp_path, monkeypatch
 ) -> None:
     """The fixed demo set is visible but is not written to participant storage."""
@@ -20,23 +20,35 @@ def test_dashboard_has_fifty_labeled_placeholders_without_persisting_them(
     assert response.status_code == 200
     dashboard = response.json()
     records = dashboard["demo_records"]
-    assert len(records) == 50
+    assert len(records) == 35
     assert [record["participant_id"] for record in records] == [
-        f"KDY-DEMO-{index:03d}" for index in range(1, 51)
+        f"KDY-DEMO-{index:03d}" for index in range(1, 36)
     ]
-    assert all(record["record_label"] == "SIMULATED / DEMO" for record in records)
+    assert all(
+        record["record_label"] == "PROTOTYPE WIREFRAME / SIMULATED / DEMO"
+        for record in records
+    )
     assert all(
         record["score_source"] == "illustrative_placeholder_not_model_output"
         for record in records
     )
-    assert dashboard["summary"]["synthetic_demo_records"] == 50
+    assert dashboard["summary"]["synthetic_demo_records"] == 35
+    assert "study_placeholder_records" not in dashboard["summary"]
     assert dashboard["summary"]["real_participant_records"] == 0
-    assert dashboard["category_distributions"]["demo_illustrative_placeholders"] == {
-        "Normal": 17,
-        "Moderate Risk": 17,
-        "High Risk": 16,
-        "Not scored": 0,
-    }
+    assert all(
+        record["illustrative_score_percent"] == 2
+        for record in dashboard["demo_records"]
+        if record["illustrative_category"] == "High Risk"
+    )
+    assert all(
+        record["illustrative_score_percent"] < 50
+        for record in dashboard["demo_records"]
+        if record["illustrative_category"] == "High Risk"
+    )
+    assert dashboard["summary"]["real_participant_records"] == 0
+    distribution = dashboard["category_distributions"]["demo_illustrative_placeholders"]
+    assert sum(distribution.values()) == 35
+    assert distribution["High Risk"] >= 10
     assert not (tmp_path / "assessments").exists()
 
 
@@ -47,11 +59,11 @@ def test_dashboard_demo_detail_has_no_fabricated_ocr_or_handwriting_evidence(
     monkeypatch.setattr(settings, "assessments_dir", tmp_path / "assessments")
 
     response = client.get("/assessments/dashboard/demo/KDY-DEMO-001")
-    unknown = client.get("/assessments/dashboard/demo/KDY-DEMO-051")
+    unknown = client.get("/assessments/dashboard/demo/KDY-DEMO-036")
 
     assert response.status_code == 200
     detail = response.json()
-    assert detail["record_label"] == "SIMULATED / DEMO"
+    assert detail["record_label"] == "PROTOTYPE WIREFRAME / SIMULATED / DEMO"
     assert "no uploaded PDF" in detail["evidence_note"]
     assert all(
         task["raw_ocr_text"] is None
@@ -95,7 +107,7 @@ def test_dashboard_keeps_uploaded_demos_out_of_real_statistics(
 
     assert response.status_code == 200
     dashboard = response.json()
-    assert dashboard["summary"]["synthetic_demo_records"] == 50
+    assert dashboard["summary"]["synthetic_demo_records"] == 35
     assert dashboard["summary"]["uploaded_demo_assessments"] == 1
     assert dashboard["summary"]["real_participant_records"] == 1
     assert dashboard["summary"]["real_assessments_processed"] == 1

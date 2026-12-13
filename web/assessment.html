@@ -17,14 +17,16 @@
           <a href="/ui/">Workbench</a>
           <a href="/ui/history.html">OCR history</a>
           <a href="/ui/references.html">Reference booklet</a>
+          <a href="/ui/single-assessment.html">Single image</a>
           <a href="/ui/dashboard.html">Dashboard</a>
         </nav>
       </header>
 
       <p class="assessment-notice">
         Research prototype only. This report is not a diagnosis or a clinically
-        validated assessment. OCR is raw, may include printed content, and
-        requires human review.
+        validated assessment. OCR prioritizes explicitly calibrated answer
+        regions and fixed-page KADYSNET handwriting templates. It is uncorrected,
+        uncertain crops require human review, and printed content is excluded.
       </p>
 
       <form id="assessment-upload-form">
@@ -39,7 +41,7 @@
         </select>
         <label class="drop-zone" for="assessment-pdf">
           <span class="drop-zone-title">Choose a completed assessment PDF</span>
-          <span>Only six task pages are considered; consent and researcher pages are excluded.</span>
+          <span>The first six PDF pages are processed sequentially. Pages 7 and later are excluded.</span>
           <input id="assessment-pdf" name="file" type="file"
                  accept=".pdf,application/pdf" required>
         </label>

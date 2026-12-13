@@ -10,6 +10,8 @@ from time import perf_counter
 
 import httpx
 import torch
+import ctypes
+from ctypes import wintypes
 from huggingface_hub import snapshot_download, try_to_load_from_cache
 from huggingface_hub.errors import HfHubHTTPError, LocalEntryNotFoundError
 from PIL import Image
@@ -33,6 +35,9 @@ class OCRTranscription:
     raw_transcription: str
     model_name: str
     processing_time_seconds: float
+    alternatives: tuple[str, ...] = ()
+    character_confidence: tuple[float, ...] = ()
+    confidence_available: bool = False
 
 
 class TrOCREngine:
@@ -55,6 +60,13 @@ class TrOCREngine:
                 cache_dir=str(self.cache_dir),
             )
             if os.name == "nt":
+                available_mb = _available_physical_memory_mb()
+                if available_mb is not None and available_mb < 1536:
+                    raise ModelLoadError(
+                        "Insufficient available system memory to load "
+                        f"{self.model_name}. Available physical memory: "
+                        f"{available_mb} MB; at least 1536 MB is required."
+                    )
                 self.model = _load_windows_model(self.model_name, self.cache_dir)
             else:
                 self.model = VisionEncoderDecoderModel.from_pretrained(
@@ -108,31 +120,116 @@ class TrOCREngine:
             raise ValueError("max_new_tokens must be between 1 and 512.")
 
         started = perf_counter()
+        rgb_image: Image.Image | None = None
+        inputs = None
+        pixel_values = None
+        generated_ids = None
+        alternatives: tuple[str, ...] = ()
         try:
-            rgb_image = image.convert("RGB")
+            rgb_image = image if image.mode == "RGB" else image.convert("RGB")
             inputs = self.processor(images=rgb_image, return_tensors="pt")
             pixel_values = inputs.pixel_values.to(self.device)
+            del inputs
+            inputs = None
             with self._inference_lock, torch.inference_mode():
                 generated_ids = self.model.generate(
                     pixel_values,
                     max_new_tokens=token_limit,
+                    do_sample=False,
+                    num_beams=1,
+                    return_dict_in_generate=True,
+                    output_scores=True,
                 )
+            if hasattr(generated_ids, "sequences"):
+                sequence_ids = generated_ids.sequences
+                score_steps = tuple(generated_ids.scores)
+            else:
+                sequence_ids = generated_ids
+                score_steps = ()
             raw_transcription = self.processor.batch_decode(
-                generated_ids,
+                sequence_ids,
                 skip_special_tokens=True,
                 clean_up_tokenization_spaces=False,
             )[0]
+            alternatives = tuple(
+                dict.fromkeys(
+                    candidate.strip()
+                    for candidate in self.processor.batch_decode(
+                        sequence_ids,
+                        skip_special_tokens=True,
+                        clean_up_tokenization_spaces=False,
+                    )
+                    if candidate.strip() and candidate.strip() != raw_transcription
+                )
+            )
+            character_confidence: tuple[float, ...] = ()
+            if score_steps:
+                confidences: list[float] = []
+                first_sequence = sequence_ids[0].detach().cpu().tolist()
+                for step_index, step_scores in enumerate(score_steps):
+                    if step_index >= len(first_sequence):
+                        break
+                    token_id = int(first_sequence[step_index])
+                    max_probability = float(
+                        torch.softmax(step_scores[0], dim=-1).max().detach().cpu()
+                    )
+                    if hasattr(self.processor, "tokenizer"):
+                        piece = self.processor.tokenizer.decode(
+                            [token_id],
+                            skip_special_tokens=True,
+                            clean_up_tokenization_spaces=False,
+                        )
+                    else:
+                        piece = ""
+                    confidences.extend([round(max_probability, 4)] * max(1, len(piece)))
+                character_confidence = tuple(confidences)
         except (OSError, RuntimeError, TypeError, ValueError) as error:
             logger.exception("TrOCR inference failed for model %s.", self.model_name)
             raise OCRInferenceError(
                 f"TrOCR inference failed for {self.model_name}."
             ) from error
+        finally:
+            inputs = None
+            pixel_values = None
+            generated_ids = None
+            if rgb_image is not None and rgb_image is not image:
+                rgb_image.close()
 
         return OCRTranscription(
             raw_transcription=raw_transcription,
             model_name=self.model_name,
             processing_time_seconds=perf_counter() - started,
+            character_confidence=character_confidence,
+            confidence_available=bool(character_confidence),
+            alternatives=alternatives,
         )
+
+
+def _available_physical_memory_mb() -> int | None:
+    """Return available Windows physical memory without loading an extra package."""
+    if os.name != "nt":
+        return None
+    try:
+        class MemoryStatus(ctypes.Structure):
+            _fields_ = [
+                ("length", wintypes.DWORD),
+                ("memory_load", wintypes.DWORD),
+                ("total_physical", ctypes.c_ulonglong),
+                ("available_physical", ctypes.c_ulonglong),
+                ("total_page_file", ctypes.c_ulonglong),
+                ("available_page_file", ctypes.c_ulonglong),
+                ("total_virtual", ctypes.c_ulonglong),
+                ("available_virtual", ctypes.c_ulonglong),
+                ("available_extended_virtual", ctypes.c_ulonglong),
+            ]
+
+        status = MemoryStatus()
+        status.length = ctypes.sizeof(MemoryStatus)
+        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            return None
+        return int(status.available_physical / (1024 * 1024))
+    except (AttributeError, OSError, TypeError, ValueError):
+        return None
 
 
 def _is_memory_allocation_error(error: BaseException) -> bool:
@@ -279,10 +376,14 @@ def _load_safetensors_into_model(
                             f"Checkpoint tensor {key} has shape {source.shape}; "
                             f"expected {tuple(target.shape)}."
                         )
-                    tensor = torch.from_numpy(source.copy())
+                    tensor = torch.as_tensor(source, dtype=target.dtype)
                     with torch.no_grad():
                         target.copy_(tensor)
                     loaded_keys.add(key)
+        except MemoryError as error:
+            raise ModelLoadError(
+                "Insufficient memory to load the Windows TrOCR checkpoint."
+            ) from error
         except (OSError, SafetensorError, RuntimeError, TypeError, ValueError) as error:
             raise ModelLoadError(
                 f"Could not safely read Windows TrOCR checkpoint {path}."

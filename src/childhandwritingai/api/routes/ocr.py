@@ -42,6 +42,9 @@ def recognize_line(
         "raw_transcription": result.raw_transcription,
         "model_name": result.model_name,
         "processing_time_seconds": result.processing_time_seconds,
+        "alternatives": list(result.alternatives),
+        "character_confidence": list(result.character_confidence),
+        "confidence_available": result.confidence_available,
     }
 
 
@@ -67,6 +70,9 @@ def recognize_page(
                 "line_number": line.line_number,
                 "raw_transcription": line.raw_transcription,
                 "processing_time_seconds": line.processing_time_seconds,
+                "alternatives": list(line.alternatives),
+                "character_confidence": list(line.character_confidence),
+                "confidence_available": line.confidence_available,
             }
             for line in result.lines
         ],

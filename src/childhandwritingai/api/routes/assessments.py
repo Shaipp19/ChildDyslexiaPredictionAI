@@ -1,6 +1,7 @@
 """KADYSNET research assessment PDF intake and report endpoints."""
 
 import logging
+import json
 import re
 from pathlib import Path
 from typing import Any, Literal
@@ -13,6 +14,7 @@ from childhandwritingai.core.exceptions import ApplicationError
 from childhandwritingai.services.assessment.assessment_service import (
     TASK_PARTS,
     process_assessment_pdf,
+    retry_assessment_page,
 )
 from childhandwritingai.services.assessment.assessment_store import (
     AssessmentRecordType,
@@ -74,27 +76,51 @@ async def upload_assessment_pdf(
         )
 
     max_bytes = settings.max_document_upload_bytes
-    content = await file.read(max_bytes + 1)
-    if len(content) > max_bytes:
-        raise HTTPException(
-            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-            detail=f"Assessment PDF exceeds the {max_bytes}-byte upload limit.",
-        )
+    assessment_id = assessment_store.create_id()
+    assessment_dir = assessment_store.assessment_dir(assessment_id, record_type)
+    original_path = assessment_dir / "original.pdf"
+    header = bytearray()
+    total_bytes = 0
+    try:
+        original_path.parent.mkdir(parents=True, exist_ok=True)
+        with original_path.open("wb") as uploaded_pdf:
+            while chunk := await file.read(64 * 1024):
+                total_bytes += len(chunk)
+                if total_bytes > max_bytes:
+                    raise HTTPException(
+                        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                        detail=(
+                            "Assessment PDF exceeds the "
+                            f"{max_bytes}-byte upload limit."
+                        ),
+                    )
+                if len(header) < 5:
+                    header.extend(chunk[: 5 - len(header)])
+                uploaded_pdf.write(chunk)
+    except HTTPException:
+        _remove_partial_original(original_path)
+        raise
+    except OSError as error:
+        _remove_partial_original(original_path)
+        logger.exception("Could not preserve assessment PDF %s", assessment_id)
+        raise ApplicationError("The assessment PDF could not be saved.") from error
+
     if (
-        not content.startswith(b"%PDF-")
+        not bytes(header).startswith(b"%PDF-")
         and Path(file.filename or "").suffix.casefold() != ".pdf"
         and file.content_type != "application/pdf"
     ):
+        _remove_partial_original(original_path)
         raise HTTPException(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
             detail="Upload an assessment PDF.",
         )
 
-    assessment_id = assessment_store.create_id()
-    assessment_dir = assessment_store.assessment_dir(assessment_id, record_type)
-    original_path = assessment_store.save_original(
-        assessment_id, record_type, content
-    )
+    def save_progress(report: dict[str, Any]) -> None:
+        report["original_pdf_url"] = f"/assessments/{assessment_id}/original"
+        report["expected_task_count"] = len(TASK_PARTS)
+        assessment_store.save_report(report)
+
     try:
         active_catalogue = reference_store.get_active()
         report = process_assessment_pdf(
@@ -105,6 +131,7 @@ async def upload_assessment_pdf(
             record_type=record_type,
             active_catalogue=active_catalogue,
             reference_store_active=active_catalogue is not None,
+            progress_callback=save_progress,
         )
     except PDFProcessingError as error:
         raise HTTPException(
@@ -112,9 +139,7 @@ async def upload_assessment_pdf(
             detail=str(error),
         ) from error
 
-    report["original_pdf_url"] = f"/assessments/{assessment_id}/original"
-    report["expected_task_count"] = len(TASK_PARTS)
-    assessment_store.save_report(report)
+    save_progress(report)
     logger.info(
         "Processed %s KADYSNET assessment %s for participant %s",
         record_type,
@@ -122,6 +147,51 @@ async def upload_assessment_pdf(
         participant_id,
     )
     return report
+
+
+@router.post("/{assessment_id}/pages/{page_number}/retry")
+def retry_assessment_page_endpoint(
+    assessment_id: str,
+    page_number: int,
+) -> dict[str, Any]:
+    """Retry one failed page without rerunning completed assessment pages."""
+    record = _get_assessment_or_404(assessment_id)
+    if page_number < 1 or page_number > 6:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Only assessment pages 1 through 6 can be retried.",
+        )
+    active_catalogue = None
+    reference_id = record.get("reference", {}).get("reference_id")
+    if isinstance(reference_id, str):
+        active_catalogue = reference_store.get(reference_id)
+    try:
+        updated = retry_assessment_page(
+            report=record,
+            pdf_path=_assessment_directory(record) / "original.pdf",
+            assessment_dir=_assessment_directory(record),
+            active_catalogue=active_catalogue,
+            page_number=page_number,
+        )
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(error),
+        ) from error
+    except PDFProcessingError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(error),
+        ) from error
+    assessment_store.save_report(updated)
+    return updated
+
+
+def _remove_partial_original(path: Path) -> None:
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        logger.exception("Could not remove incomplete assessment upload %s", path)
 
 
 @router.get("/{assessment_id}")
@@ -223,6 +293,68 @@ def get_assessment_ocr_line(
             detail="Assessment OCR line crop was not found.",
         )
     return FileResponse(path, media_type="image/png")
+
+
+@router.get("/{assessment_id}/pages/{page_number}/roi-debug/image")
+def get_assessment_roi_debug_image(
+    assessment_id: str,
+    page_number: int,
+) -> FileResponse:
+    """Serve the detected rectangle overlay for one assessment task page."""
+    record = _get_assessment_or_404(assessment_id)
+    if not any(
+        task.get("page_number") == page_number
+        for task in record.get("tasks", [])
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="ROI debug output is not available for this task page.",
+        )
+    path = (
+        _assessment_directory(record)
+        / "roi_debug"
+        / f"page_{page_number:03}"
+        / "roi_debug.png"
+    )
+    if not path.is_file():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="ROI debug image was not found.",
+        )
+    return FileResponse(path, media_type="image/png")
+
+
+@router.get("/{assessment_id}/pages/{page_number}/roi-debug/json")
+def get_assessment_roi_debug_json(
+    assessment_id: str,
+    page_number: int,
+) -> JSONResponse:
+    """Serve structured ROI boxes, confidence and manual-review metadata."""
+    record = _get_assessment_or_404(assessment_id)
+    if not any(
+        task.get("page_number") == page_number
+        for task in record.get("tasks", [])
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="ROI debug data is not available for this task page.",
+        )
+    path = (
+        _assessment_directory(record)
+        / "roi_debug"
+        / f"page_{page_number:03}"
+        / "rois.json"
+    )
+    if not path.is_file():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="ROI debug JSON was not found.",
+        )
+    try:
+        content = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ApplicationError("ROI debug JSON could not be read.") from error
+    return JSONResponse(content=content)
 
 
 def _get_assessment_or_404(assessment_id: str) -> dict[str, Any]:

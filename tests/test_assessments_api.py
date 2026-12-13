@@ -99,6 +99,7 @@ def test_assessment_upload_identifies_six_tasks_and_excludes_admin_pages(
         task["text_source"] == "embedded"
         and task["raw_ocr_text"] is None
         and task["answer_region_status"] == "not_calibrated"
+        and task["processing_status"] == "skipped_uncalibrated"
         for task in report["tasks"]
     )
 
@@ -234,3 +235,74 @@ def test_assessment_report_and_page_images_are_retrievable(
     assert page_image.status_code == 200
     assert page_image.content.startswith(b"\x89PNG\r\n\x1a\n")
     assert excluded_image.status_code == 404
+
+
+def test_failed_task_page_can_be_retried_without_replacing_other_page_results(
+    tmp_path, monkeypatch
+) -> None:
+    """The retry API persists one page update and rejects non-failed pages."""
+    _configure_storage(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        app_module.assessments.reference_store,
+        "get_active",
+        lambda: None,
+    )
+    uploaded = client.post(
+        "/assessments/upload",
+        data={"participant_id": "KDY-DEMO-RETRY", "record_type": "demo"},
+        files={
+            "file": (
+                "retry.pdf",
+                _digital_pdf(_task_pages()),
+                "application/pdf",
+            )
+        },
+    )
+    assert uploaded.status_code == 201
+    report = uploaded.json()
+    report["tasks"][1]["processing_status"] = "failed"
+    report["tasks"][1]["processing_error"] = "Temporary inference error."
+    report["processing_status"] = "partial"
+    report["page_progress"]["failed_pages"] = [2]
+    assessment_store = app_module.assessments.assessment_store
+    assessment_store.save_report(report)
+
+    def retry_one_page(**kwargs):
+        stored = kwargs["report"]
+        requested_page = kwargs["page_number"]
+        task = next(
+            item
+            for item in stored["tasks"]
+            if item["page_number"] == requested_page
+        )
+        if task["processing_status"] != "failed":
+            raise ValueError("Only a previously failed task page can be retried.")
+        task["processing_status"] = "completed"
+        task["processing_error"] = None
+        task["raw_ocr_text"] = "Retried text"
+        stored["processing_status"] = "processed"
+        stored["page_progress"]["failed_pages"] = []
+        return stored
+
+    monkeypatch.setattr(
+        app_module.assessments,
+        "retry_assessment_page",
+        retry_one_page,
+    )
+    retry = client.post(
+        f"/assessments/{report['assessment_id']}/pages/2/retry"
+    )
+    non_failed = client.post(
+        f"/assessments/{report['assessment_id']}/pages/1/retry"
+    )
+    excluded = client.post(
+        f"/assessments/{report['assessment_id']}/pages/7/retry"
+    )
+    saved = client.get(f"/assessments/{report['assessment_id']}").json()
+
+    assert retry.status_code == 200
+    assert retry.json()["tasks"][1]["raw_ocr_text"] == "Retried text"
+    assert retry.json()["tasks"][0]["raw_ocr_text"] == report["tasks"][0]["raw_ocr_text"]
+    assert non_failed.status_code == 409
+    assert excluded.status_code == 404
+    assert saved["tasks"][1]["raw_ocr_text"] == "Retried text"
